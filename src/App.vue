@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { currentTheme, saveTheme, type Theme } from '@/theme'
 import { useBootStore } from '@/stores/boot'
 import { useTerminalStore } from '@/stores/terminal'
@@ -15,17 +15,7 @@ import BackToTop from '@/components/BackToTop.vue'
 const terminal = useTerminalStore()
 const scenic = useScenicStore()
 
-// FR-SEARCH-001/003: 主要页面提供搜索入口, 空关键词不触发导航
 const route = useRoute()
-const router = useRouter()
-const searchQuery = ref('')
-
-function submitSearch() {
-  const q = searchQuery.value.trim()
-  if (!q) return
-  router.push({ path: '/search', query: { q } })
-  searchQuery.value = ''
-}
 
 // FR-THEME-003/004: 手动切换主题并记忆偏好; 支持的浏览器走 View Transition
 const theme = ref<Theme>(currentTheme())
@@ -120,7 +110,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="layout">
     <!-- 全屏高地全景画布底座 (GLOBAL FULLSCREEN SCENIC STAGE - 仅非首页/非作品页全局展示) -->
-    <FullscreenScenicStage v-if="!isHome && route.path !== '/projects'" />
+    <FullscreenScenicStage v-if="!isHome && route.path !== '/projects' && !route.path.startsWith('/projects/')" />
 
     <!-- Editorial Minimal Navigation -->
     <nav 

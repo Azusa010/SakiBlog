@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryStorage } from '@/testUtils/memoryStorage'
 import { applyTheme, currentTheme, resolveInitialTheme, saveTheme } from './theme'
 
 describe('theme module', () => {
   beforeEach(() => {
+    vi.stubGlobal('localStorage', createMemoryStorage())
     localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
   })
+
+  afterEach(() => vi.unstubAllGlobals())
 
   it('falls back to light when nothing is stored (jsdom has no matchMedia)', () => {
     expect(resolveInitialTheme()).toBe('light')

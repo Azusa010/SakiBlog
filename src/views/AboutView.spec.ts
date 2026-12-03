@@ -32,10 +32,11 @@ describe('AboutView (Personal Profile & Identity)', () => {
     })
 
     expect(wrapper.text()).toContain('关于与工坊')
-    expect(wrapper.text()).toContain('关于我 · Saki')
+    expect(wrapper.text()).toContain('Software Engineer')
+    expect(wrapper.text()).toContain('Azusa010')
     expect(wrapper.text()).toContain('技术栈与设计底盘')
     expect(wrapper.text()).toContain('历程与航迹')
     expect(wrapper.text()).toContain('交流与交谈')
-    expect(wrapper.text()).toContain('Full-Stack Software Engineer')
+    expect(wrapper.text()).toContain('AI & Desktop App Developer')
   })
 })

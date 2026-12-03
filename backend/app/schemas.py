@@ -121,3 +121,12 @@ class AdminPostDetail(AdminPostSummary):
 
 class TaxonomyPayload(BaseModel):
     name: Annotated[str, StringConstraints(min_length=1, max_length=50)]
+
+
+class AdminMedia(BaseModel):
+    """上传成功的图片;url 可直接插入 Markdown。"""
+
+    filename: str
+    url: str
+    size: int
+    content_type: str

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
@@ -9,6 +10,7 @@ import {
   type ProjectItem,
 } from '@/data/projects'
 import { useTerminalStore } from '@/stores/terminal'
+import { getProjectImage } from '@/lib/projects'
 
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
   gsap.registerPlugin(ScrollTrigger)
@@ -20,18 +22,6 @@ const categories: ProjectCategory[] = ['all', 'fullstack', 'creative', 'tool']
 const portfolioEl = ref<HTMLElement | null>(null)
 let ctx: gsap.Context | null = null
 
-const PROJECT_FALLBACK_IMAGES = [
-  'https://freenaturestock.com/photos/preview/freenaturestock-2281.jpg',
-  'https://freenaturestock.com/photos/preview/freenaturestock-2279.jpg',
-  'https://freenaturestock.com/photos/preview/freenaturestock-2198.jpg',
-  'https://unsplash.com/photos/u27Rrbs9Dwc/download?w=1200',
-  'https://unsplash.com/photos/3-esk8zPwPY/download?w=1200',
-]
-
-function getProjectImage(project: ProjectItem, index: number): string {
-  return project.coverImage || PROJECT_FALLBACK_IMAGES[index % PROJECT_FALLBACK_IMAGES.length]!
-}
-
 const filteredProjects = computed<ProjectItem[]>(() => {
   if (activeCategory.value === 'all') {
     return PROJECTS_DATA
@@ -42,15 +32,6 @@ const filteredProjects = computed<ProjectItem[]>(() => {
 function countByCategory(cat: ProjectCategory): number {
   if (cat === 'all') return PROJECTS_DATA.length
   return PROJECTS_DATA.filter((p) => p.category === cat).length
-}
-
-function openUrl(url?: string) {
-  if (!url || url === '#') return
-  if (url.startsWith('http')) {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  } else {
-    window.location.href = url
-  }
 }
 
 function initAnimations() {
@@ -169,15 +150,12 @@ onBeforeUnmount(() => {
 
       <!-- Projects Stream (Vertical Immersive) -->
       <section class="projects-list flex flex-col" aria-label="全部作品">
-        <div
+        <RouterLink
           v-for="(project, index) in filteredProjects"
           :key="project.id"
+          :to="`/projects/${project.id}`"
           class="port-item group gs-reveal"
-          tabindex="0"
-          role="button"
-          :aria-label="project.title"
-          @click="openUrl(project.demoUrl || project.githubUrl)"
-          @keydown.enter="openUrl(project.demoUrl || project.githubUrl)"
+          :aria-label="`查看 ${project.title} 项目详情`"
         >
           <!-- Left Content (Extreme Minimalism) -->
           <div class="z-10 relative pointer-events-none max-w-2xl py-12 md:py-0">
@@ -206,7 +184,7 @@ onBeforeUnmount(() => {
               loading="lazy"
             />
           </div>
-        </div>
+        </RouterLink>
       </section>
 
       <!-- Footer & Terminal Speedrun -->

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -8,6 +8,30 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
   let router: ReturnType<typeof createRouter>
 
   beforeEach(() => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<
+        (query: string) => {
+          matches: boolean
+          media: string
+          onchange: null
+          addListener: () => void
+          removeListener: () => void
+          addEventListener: () => void
+          removeEventListener: () => void
+          dispatchEvent: () => void
+        }
+      >((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn<() => void>(),
+        removeListener: vi.fn<() => void>(),
+        addEventListener: vi.fn<() => void>(),
+        removeEventListener: vi.fn<() => void>(),
+        dispatchEvent: vi.fn<() => void>(),
+      })),
+    )
     setActivePinia(createPinia())
     router = createRouter({
       history: createMemoryHistory(),
@@ -19,6 +43,8 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
       ],
     })
   })
+
+  afterEach(() => vi.unstubAllGlobals())
 
   it('renders editorial typography, volume label, and explore notes link', async () => {
     const wrapper = mount(HomeView, {
@@ -51,7 +77,7 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
     expect(wrapper.find('.melancholy-overlay').exists()).toBe(true)
   })
 
-  it('opens modal CLI on double click in home container', async () => {
+  it('renders mood videos and gallery imagery', async () => {
     const wrapper = mount(HomeView, {
       global: {
         plugins: [router],
@@ -63,14 +89,10 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
     })
     await flushPromises()
 
-    const { useTerminalStore } = await import('@/stores/terminal')
-    const terminal = useTerminalStore()
-    terminal.close()
-    expect(terminal.isOpen).toBe(false)
-
-    // 在页面双击触发终端
-    await wrapper.find('#home').trigger('dblclick')
-    expect(terminal.isOpen).toBe(true)
+    expect(wrapper.findAll('.pan-panel video')).toHaveLength(4)
+    expect(wrapper.findAll('.perspective-card img')).toHaveLength(3)
+    expect(wrapper.findAll('.plx-el img')).toHaveLength(5)
+    expect(wrapper.find('.perspective-card img').attributes('src')).toBe('/images/semr62rBJO0.jpg')
   })
 
   it('contains gs-hero-el stagger animation classes and image wrapper', async () => {

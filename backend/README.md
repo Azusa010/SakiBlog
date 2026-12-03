@@ -29,6 +29,46 @@ uv run python -m app.create_admin <用户名>
 2. 复制 `.env.example` 为 `.env`,按需修改连接串。
 3. `uv sync` 安装依赖。
 
+## 图片上传(MEDIA_ROOT)
+
+管理端正文支持直接粘贴 / 拖拽图片:图片经 `POST /api/admin/media` 上传后落盘,
+返回的地址可直接插入 Markdown(`![alt](/media/202601/xxxx.png)`)。
+
+- 落盘目录由 `MEDIA_ROOT` 决定(默认 `backend/media`,相对进程工作目录);
+  按月份分目录,文件名由服务端随机生成,不透传原始文件名。
+- 只接受 PNG / JPEG / GIF / WebP,按**文件头魔数**判定,改扩展名无效;SVG 一律拒绝。
+- 单张大小上限 `MAX_UPLOAD_BYTES`(默认 5MB),超限返回 413。
+- 静态访问前缀 `MEDIA_URL_PREFIX`(默认 `/media`),响应带 `X-Content-Type-Options: nosniff`。
+- 上传接口需要管理员会话(NFR-SEC-006),与其它管理端接口一致。
+
+生产环境(容器 + 自有服务器)请把 `MEDIA_ROOT` 指向**持久化磁盘**,并让 Nginx 直连该目录,
+避免图片流量穿过应用进程:
+
+```ini
+# backend/.env
+MEDIA_ROOT=/var/lib/sakiblog/media
+MAX_UPLOAD_BYTES=5242880
+```
+
+```nginx
+server {
+    server_name sakiblog.example.com;
+
+    location /media/ {
+        alias /var/lib/sakiblog/media/;
+        expires 30d;
+        add_header X-Content-Type-Options nosniff;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+    }
+}
+```
+
+> 注意:`MEDIA_ROOT` 指向容器内临时路径时,重新部署会丢图。Docker 部署需挂载持久卷,
+> 例如 `-v /var/lib/sakiblog/media:/app/media`。
+
 ## 常用命令
 
 ```bash

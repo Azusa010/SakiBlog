@@ -175,6 +175,7 @@ describe('ZenTerminalModal', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('精选作品集')
-    expect(wrapper.text()).toContain('SakiBlog & Zen Terminal')
+    expect(wrapper.text()).toContain('SakiBlog')
+    expect(wrapper.text()).toContain('Aesthetic Fullstack Digital Garden')
   })
 })

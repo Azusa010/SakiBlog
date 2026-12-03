@@ -4,17 +4,23 @@ import { RouterLink } from 'vue-router'
 import gsap from 'gsap'
 import ScrollTrigger from 'gsap/ScrollTrigger'
 import { useBootStore } from '@/stores/boot'
-import { useTerminalStore } from '@/stores/terminal'
 
 gsap.registerPlugin(ScrollTrigger)
 
 const boot = useBootStore()
-const terminal = useTerminalStore()
 const homeEl = ref<HTMLElement | null>(null)
 const wrapEl = ref<HTMLElement | null>(null)
 const trackEl = ref<HTMLElement | null>(null)
 const kineticEl = ref<HTMLElement | null>(null)
 const videoEls = ref<HTMLVideoElement[]>([])
+
+const galleryImages = {
+  space: '/images/semr62rBJO0.jpg',
+  time: '/images/cSvCNWb6Aic.jpg',
+  void: '/images/1lLqsynNaZY.jpg',
+  texture: '/images/hwLAI5lRhdM.jpg',
+  silence: '/images/Hzc7XsBk8xY.jpg',
+}
 
 let ctx: gsap.Context | null = null
 
@@ -61,8 +67,8 @@ onMounted(() => {
       })
 
       // Setup ScrollTrigger for each video inside the horizontal pan
-      const panels = gsap.utils.toArray('.pan-panel')
-      panels.forEach((panel: any, i: number) => {
+      const panels = gsap.utils.toArray<HTMLElement>('.pan-panel')
+      panels.forEach((panel, i: number) => {
         const video = videoEls.value[i]
         const textOverlay = panel.querySelector('.mood-text')
         
@@ -121,7 +127,7 @@ onMounted(() => {
       })
     }
     // 3D Perspective Scroll
-    const pCards = gsap.utils.toArray('.perspective-card')
+    const pCards = gsap.utils.toArray<HTMLElement>('.perspective-card')
     if (pCards.length) {
       const pTl = gsap.timeline({
         scrollTrigger: {
@@ -133,16 +139,16 @@ onMounted(() => {
         }
       })
 
-      pCards.forEach((card: any, i: number) => {
+      pCards.forEach((card, i: number) => {
         pTl.to(card, { z: 0, opacity: 1, duration: 1, ease: 'power1.inOut' }, i * 0.8)
            .to(card, { z: 1200, opacity: 0, duration: 1, ease: 'power1.inOut' }, (i * 0.8) + 1.5)
       })
     }
 
     // Parallax Stack
-    const plxEls = gsap.utils.toArray('.plx-el')
+    const plxEls = gsap.utils.toArray<HTMLElement>('.plx-el')
     if (plxEls.length) {
-      plxEls.forEach((el: any) => {
+      plxEls.forEach((el) => {
         const speed = parseFloat(el.getAttribute('data-speed') || '0')
         gsap.to(el, {
           y: () => -(window.innerHeight * speed),
@@ -242,7 +248,7 @@ onBeforeUnmount(() => {
       <div class="sticky top-0 h-[100vh] overflow-hidden flex items-center justify-center">
         
         <div class="perspective-card absolute w-[80vw] md:w-[50vw] h-[60vh] rounded-xl overflow-hidden border border-white/10" style="transform: translateZ(-3000px); opacity: 0;">
-          <img src="/images/semr62rBJO0.jpg" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
+          <img :src="galleryImages.space" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
           <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span class="font-mono text-xs uppercase tracking-[0.3em] text-slate-400 mb-4">Space</span>
             <h3 class="font-display text-7xl text-white">Depth.</h3>
@@ -250,7 +256,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="perspective-card absolute w-[70vw] md:w-[45vw] h-[55vh] rounded-xl overflow-hidden border border-white/10" style="transform: translateZ(-3000px); opacity: 0;">
-          <img src="/images/cSvCNWb6Aic.jpg" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
+          <img :src="galleryImages.time" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
           <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span class="font-mono text-xs uppercase tracking-[0.3em] text-slate-400 mb-4">Time</span>
             <h3 class="font-display text-7xl text-white">Motion.</h3>
@@ -258,7 +264,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="perspective-card absolute w-[60vw] md:w-[40vw] h-[50vh] rounded-xl overflow-hidden border border-white/10" style="transform: translateZ(-3000px); opacity: 0;">
-          <img src="/images/1lLqsynNaZY.jpg" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
+          <img :src="galleryImages.void" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
           <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span class="font-mono text-xs uppercase tracking-[0.3em] text-slate-400 mb-4">Void</span>
             <h3 class="font-display text-7xl text-white">Silence.</h3>
@@ -272,23 +278,23 @@ onBeforeUnmount(() => {
     <section id="parallax-section" class="h-[150vh] relative overflow-hidden bg-[#03070d] flex items-center justify-center border-t border-white/5">
       
       <div class="plx-el absolute left-[5%] md:left-[10%] top-[5%] w-[40vw] md:w-[20vw] h-[30vh] rounded-lg overflow-hidden border border-white/5" data-speed="0.15">
-        <img src="/images/1lLqsynNaZY.jpg" class="w-full h-full object-cover grayscale-[50%] opacity-70" />
+        <img :src="galleryImages.void" class="w-full h-full object-cover grayscale-[50%] opacity-70" />
       </div>
       
       <div class="plx-el absolute right-[5%] md:right-[15%] top-[40%] w-[50vw] md:w-[35vw] h-[40vh] rounded-lg overflow-hidden z-10 border border-white/5" data-speed="-0.25">
-        <img src="/images/cSvCNWb6Aic.jpg" class="w-full h-full object-cover grayscale-[30%] opacity-80" />
+        <img :src="galleryImages.time" class="w-full h-full object-cover grayscale-[30%] opacity-80" />
       </div>
 
       <div class="plx-el absolute left-[25%] top-[60%] w-[35vw] md:w-[15vw] h-[35vw] md:h-[15vw] rounded-full overflow-hidden border border-white/10" data-speed="-0.1">
-        <img src="/images/hwLAI5lRhdM.jpg" class="w-full h-full object-cover grayscale-[60%] opacity-60" />
+        <img :src="galleryImages.texture" class="w-full h-full object-cover grayscale-[60%] opacity-60" />
       </div>
 
       <div class="plx-el absolute right-[10%] md:right-[20%] top-[10%] w-[25vw] md:w-[15vw] h-[20vh] rounded-lg overflow-hidden border border-white/5" data-speed="0.3">
-        <img src="/images/semr62rBJO0.jpg" class="w-full h-full object-cover grayscale-[40%] opacity-50" />
+        <img :src="galleryImages.space" class="w-full h-full object-cover grayscale-[40%] opacity-50" />
       </div>
 
       <div class="plx-el absolute left-[15%] top-[80%] w-[30vw] md:w-[25vw] h-[25vh] rounded-lg overflow-hidden border border-white/5" data-speed="-0.15">
-        <img src="/images/Hzc7XsBk8xY.jpg" class="w-full h-full object-cover grayscale-[50%] opacity-60" />
+        <img :src="galleryImages.silence" class="w-full h-full object-cover grayscale-[50%] opacity-60" />
       </div>
 
       <div class="z-0 flex flex-col items-center text-center pointer-events-none" style="mix-blend-mode: difference;">

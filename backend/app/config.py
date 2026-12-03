@@ -16,6 +16,12 @@ class Settings(BaseSettings):
         "http://localhost:4173",
         "http://127.0.0.1:4173",
     ]
+    # 上传图片的落盘目录(相对路径按进程工作目录解析);生产环境应指向持久化磁盘
+    media_root: str = "media"
+    # 静态访问前缀;与 Nginx 反向代理规则保持一致
+    media_url_prefix: str = "/media"
+    # 单张图片大小上限(字节),默认 5MB
+    max_upload_bytes: int = 5 * 1024 * 1024
 
 
 @lru_cache

@@ -28,7 +28,7 @@ const crtState = ref('on')
 const pos = ref({ x: -1, y: -1 })
 const isDragging = ref(false)
 let dragMoved = false
-let dragOffset = { x: 0, y: 0 }
+const dragOffset = { x: 0, y: 0 }
 
 function onDragStart(e: MouseEvent) {
   if (e.button !== 0) return // Only left click
@@ -81,7 +81,7 @@ const currentContext = computed(() => {
 // --- Audio Visualizer Setup ---
 let audioCtx: AudioContext | null = null
 let analyser: AnalyserNode | null = null
-let dataArray: Uint8Array | null = null
+let dataArray: Uint8Array<ArrayBuffer> | null = null
 
 function initAudio() {
   if (audioCtx) return
@@ -94,7 +94,7 @@ function initAudio() {
   source.connect(analyser)
   analyser.connect(audioCtx.destination)
   
-  dataArray = new Uint8Array(analyser!.frequencyBinCount) as any
+  dataArray = new Uint8Array(analyser!.frequencyBinCount)
 }
 
 function toggleMusic(e: Event) {
@@ -242,9 +242,9 @@ const termBaseTemplate = [
 
 const screens: Record<string, string[]> = {}
 function buildScreen(arr: {r: number, s: string}[]) {
-  let res = []
+  const res: string[] = []
   for(let i=0; i<10; i++) res.push("2222222222222222222222")
-  for(let item of arr) res[item.r] = item.s
+  for (const item of arr) res[item.r] = item.s
   return res
 }
 
@@ -286,11 +286,11 @@ screens.crtDot = buildScreen([{r: 4, s: "2222222222332222222222"}])
 let isCursorOn = true
 
 function getMatrixScreen() {
-  let rainScreen = []
+  const rainScreen: string[] = []
   for(let r=0; r<10; r++){
     let rowStr = ""
     for(let c=0; c<22; c++){
-      let pos = (rainCols[c]! + Math.floor(Date.now() / 150)) % 15
+      const pos = (rainCols[c]! + Math.floor(Date.now() / 150)) % 15
       if (pos === r) rowStr += "3"
       else if (pos - 1 === r || pos - 2 === r) rowStr += "L"
       else rowStr += "2"
@@ -302,9 +302,9 @@ function getMatrixScreen() {
 
 function getEQScreen() {
   if (!analyser || !dataArray) return screens['cursor']
-  analyser!.getByteFrequencyData(dataArray as any)
+  analyser!.getByteFrequencyData(dataArray)
   
-  let eqScreen = []
+  const eqScreen: string[] = []
   for (let r = 0; r < 10; r++) {
     let rowStr = ""
     for (let c = 0; c < 11; c++) {

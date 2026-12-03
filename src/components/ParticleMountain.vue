@@ -26,10 +26,9 @@ async function boot() {
   if (!mount) return
 
   try {
-    const THREE: typeof import('three') = await import('three')
     const { createMountain } = await import('./mountainScene')
     if (disposed) return
-    stopFn = createMountain(THREE, mount)
+    stopFn = createMountain(mount)
   } catch {
     /* WebGL 初始化失败:静默,保留照片 hero */
   }

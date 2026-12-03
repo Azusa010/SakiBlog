@@ -1,0 +1,70 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+.DS_Store
+dist
+dist-ssr
+coverage
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+*.tsbuildinfo
+
+.eslintcache
+
+# Cypress
+/cypress/videos/
+/cypress/screenshots/
+
+# Vitest
+__screenshots__/
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Vite
+*.timestamp-*-*.mjs
+
+test-results/
+playwright-report/
+
+docs/
+.agents
+
+backend/.venv
+
+# 上传的图片与测试产生的媒体文件不入库
+backend/media/
+backend/tests/_media/
+
+demo/
+
+AGENT.md
+.omo/
+.zcode/
+
+# 独立交付产物与本地素材,不进版本库
+deliverables/
+.workbuddy/
+pelican-bicycle.html
+
+# 269MB 的整轨音频,超出仓库体积红线;其余曲目均已在库
+public/The Pearl.mp3

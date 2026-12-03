@@ -4,6 +4,7 @@
  */
 import { ApiError } from './posts'
 import type { CategoryBrief, TagBrief } from './posts'
+import { resolveMediaUrl } from '@/lib/imageUpload'
 
 export type PublishStatus = 'draft' | 'published' | 'withdrawn'
 
@@ -33,7 +34,10 @@ export interface AdminPostPayload {
   version?: number
 }
 
-async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: { method?: string; body?: unknown } = {},
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(path, {
@@ -84,7 +88,10 @@ export function createAdminPost(payload: AdminPostPayload): Promise<AdminPostDet
   return request('/api/admin/posts', { method: 'POST', body: payload })
 }
 
-export function updateAdminPost(id: number | string, payload: AdminPostPayload): Promise<AdminPostDetail> {
+export function updateAdminPost(
+  id: number | string,
+  payload: AdminPostPayload,
+): Promise<AdminPostDetail> {
   return request(`/api/admin/posts/${id}`, { method: 'PUT', body: payload })
 }
 
@@ -116,6 +123,37 @@ export function renameCategory(id: number, name: string): Promise<CategoryBrief>
 
 export function deleteCategory(id: number): Promise<void> {
   return request(`/api/admin/categories/${id}`, { method: 'DELETE' })
+}
+
+// ---------- 媒体(图片上传) ----------
+
+export interface AdminMedia {
+  filename: string
+  url: string
+  size: number
+  content_type: string
+}
+
+/**
+ * 上传一张图片(PNG / JPEG / GIF / WebP),返回可直接插入 Markdown 的地址。
+ * 与其他管理端请求保持同源约定:走相对路径,会话 Cookie 自动携带。
+ */
+export async function uploadAdminMedia(file: File): Promise<AdminMedia> {
+  const body = new FormData()
+  body.append('file', file)
+  let response: Response
+  try {
+    response = await fetch('/api/admin/media', { method: 'POST', body })
+  } catch {
+    throw new Error('网络错误,无法连接服务器')
+  }
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null)
+    const detail = (payload as { detail?: unknown } | null)?.detail
+    throw new ApiError(response.status, detail)
+  }
+  const media = (await response.json()) as AdminMedia
+  return { ...media, url: resolveMediaUrl(media.url) }
 }
 
 export function fetchAdminTags(): Promise<(TagBrief & { article_count: number })[]> {

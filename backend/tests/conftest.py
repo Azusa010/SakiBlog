@@ -9,6 +9,8 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 _dev_url = os.environ.get("DATABASE_URL", "mysql+pymysql://sakiblog:sakiblog@localhost:3306/sakiblog")
 os.environ["DATABASE_URL"] = f"{_dev_url.rpartition('/')[0]}/sakiblog_test"
 os.environ["AUTO_CREATE_TABLES"] = "false"
+# 上传目录指向临时目录:测试不应污染 backend/media,静态挂载也在导入期就绑定该路径
+os.environ["MEDIA_ROOT"] = str(Path(__file__).resolve().parent / "_media")
 
 import pytest
 from fastapi.testclient import TestClient

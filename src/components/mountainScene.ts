@@ -1,17 +1,32 @@
-import type * as ThreeNS from 'three'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Clock,
+  NormalBlending,
+  PerspectiveCamera,
+  Plane,
+  Points,
+  Raycaster,
+  Scene,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
 
 /**
  * 环境星尘与山脊微光场景(Three.js 增强层):
  * 替代此前过密过曝的实体粒子山, 改为 2000+ 颗稀疏优雅的夜空浮尘与山脊星芒。
  * 使用普通混合(NormalBlending)与低透明度, 杜绝高光过曝, 保留底层雪山照片的通透与层次。
+ *
+ * 只按名引入用到的类, 让打包器能摇掉 three 的加载器/动画/音频等未使用模块,
+ * 把懒加载的 three 分片从 ~740KB 压到只剩渲染核心所需体积。
  */
-
-type THREE = typeof ThreeNS
 
 interface Uniforms {
   uTime: { value: number }
   uScroll: { value: number }
-  uMouse: { value: ThreeNS.Vector2 }
+  uMouse: { value: Vector2 }
   uDissolve: { value: number }
 }
 
@@ -77,12 +92,12 @@ const FRAGMENT = /* glsl */ `
   }
 `
 
-export function createMountain(THREE: THREE, mount: HTMLElement): () => void {
-  const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400)
+export function createMountain(mount: HTMLElement): () => void {
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(38, 1, 0.1, 400)
   camera.position.set(0, 9, 58)
 
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false })
+  const renderer = new WebGLRenderer({ alpha: true, antialias: false })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setClearColor(0x000000, 0)
   mount.appendChild(renderer.domElement)
@@ -127,29 +142,29 @@ export function createMountain(THREE: THREE, mount: HTMLElement): () => void {
     }
   }
 
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1))
-  geometry.setAttribute('aHeight', new THREE.BufferAttribute(heights, 1))
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('aSeed', new BufferAttribute(seeds, 1))
+  geometry.setAttribute('aHeight', new BufferAttribute(heights, 1))
 
   const uniforms: Uniforms = {
     uTime: { value: 0 },
     uScroll: { value: 0 },
-    uMouse: { value: new THREE.Vector2(999, 999) },
+    uMouse: { value: new Vector2(999, 999) },
     uDissolve: { value: 0 },
   }
 
   // 关键: 使用 NormalBlending 避免数万粒子叠加引发的致盲性白光过曝
-  const material = new THREE.ShaderMaterial({
-    uniforms: uniforms as unknown as ThreeNS.ShaderMaterial['uniforms'],
+  const material = new ShaderMaterial({
+    uniforms: uniforms as unknown as ShaderMaterial['uniforms'],
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     transparent: true,
     depthWrite: false,
-    blending: THREE.NormalBlending,
+    blending: NormalBlending,
   })
 
-  const points = new THREE.Points(geometry, material)
+  const points = new Points(geometry, material)
   scene.add(points)
 
   // ---------- 尺寸 ----------
@@ -166,10 +181,10 @@ export function createMountain(THREE: THREE, mount: HTMLElement): () => void {
   resizeObserver.observe(mount)
 
   // ---------- 交互 ----------
-  const mouseNDC = new THREE.Vector2(999, 999)
-  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
-  const ray = new THREE.Raycaster()
-  const hit = new THREE.Vector3()
+  const mouseNDC = new Vector2(999, 999)
+  const plane = new Plane(new Vector3(0, 0, 1), 0)
+  const ray = new Raycaster()
+  const hit = new Vector3()
 
   function updateMouseWorld(clientX: number, clientY: number) {
     const rect = mount.getBoundingClientRect()
@@ -202,7 +217,7 @@ export function createMountain(THREE: THREE, mount: HTMLElement): () => void {
   // ---------- 帧循环 ----------
   let rafId = 0
   let running = true
-  const clock = new THREE.Clock()
+  const clock = new Clock()
 
   function frame() {
     if (!running) return

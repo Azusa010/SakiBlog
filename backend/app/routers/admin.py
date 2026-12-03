@@ -2,13 +2,15 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_session
+from app.media import MediaRejected, store_image
 from app.models import Admin, Article, Category, PublishStatus, Tag, article_tag
 from app.schemas import (
+    AdminMedia,
     AdminPostCreate,
     AdminPostDetail,
     AdminPostSummary,
@@ -58,6 +60,28 @@ def login(payload: LoginPayload, request: Request, session: SessionDep) -> dict[
 @router.get("/me")
 def me(admin: AdminDep) -> dict[str, str]:
     return {"username": admin.username}
+
+
+@router.post("/media", response_model=AdminMedia, status_code=201)
+async def admin_upload_media(
+    admin: AdminDep,
+    file: Annotated[UploadFile, File(description="图片文件(PNG / JPEG / GIF / WebP)")],
+) -> AdminMedia:
+    """上传一张图片,返回可插入 Markdown 的 URL。
+
+    类型与大小由服务端按文件头判定与校验(NFR-SEC-006:需管理员会话)。
+    """
+    data = await file.read()
+    try:
+        stored = store_image(data)
+    except MediaRejected as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return AdminMedia(
+        filename=stored.filename,
+        url=stored.url,
+        size=stored.size,
+        content_type=stored.content_type,
+    )
 
 
 @router.post("/logout")

@@ -14,6 +14,7 @@ describe('ProjectsView', () => {
       history: createMemoryHistory(),
       routes: [
         { path: '/projects', component: ProjectsView },
+        { path: '/projects/:id', component: { template: '<div>Project detail</div>' } },
         { path: '/', component: { template: '<div>Home</div>' } },
         { path: '/posts', component: { template: '<div>Posts</div>' } },
       ],
@@ -33,7 +34,8 @@ describe('ProjectsView', () => {
 
     expect(wrapper.text()).toContain('作品集与工坊')
     expect(wrapper.text()).toContain('全部作品')
-    expect(wrapper.text()).toContain('SakiBlog & Zen Terminal')
+    expect(wrapper.text()).toContain('SakiBlog')
+    expect(wrapper.findAll('a.port-item').every((link) => link.attributes('href')!.startsWith('/projects/'))).toBe(true)
   })
 
   it('filters projects when a category pill is clicked', async () => {
@@ -54,8 +56,8 @@ describe('ProjectsView', () => {
     // Click '先锋交互 & 3D · CREATIVE'
     await pills[2]!.trigger('click')
 
-    expect(wrapper.text()).toContain('Zen CLI Terminal Kit')
-    expect(wrapper.text()).toContain('Mountain Dust WebGL Engine')
+    expect(wrapper.text()).toContain('SakiVault')
+    expect(wrapper.text()).not.toContain('SakiFlow')
   })
 
   it('triggers terminal open when easter egg button is clicked', async () => {
