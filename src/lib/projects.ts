@@ -1,11 +1,12 @@
 import { PROJECTS_DATA, type ProjectItem } from '@/data/projects'
 
+// 本地 WebP:原先热链 freenaturestock / unsplash 下载页,后者对非浏览器请求返回验证页,图经常挂
 const FALLBACK_IMAGES = [
-  'https://freenaturestock.com/photos/preview/freenaturestock-2281.jpg',
-  'https://freenaturestock.com/photos/preview/freenaturestock-2279.jpg',
-  'https://freenaturestock.com/photos/preview/freenaturestock-2198.jpg',
-  'https://unsplash.com/photos/u27Rrbs9Dwc/download?w=1200',
-  'https://unsplash.com/photos/3-esk8zPwPY/download?w=1200',
+  '/images/projects/p1.webp',
+  '/images/projects/p2.webp',
+  '/images/projects/p3.webp',
+  '/images/projects/p4.webp',
+  '/images/projects/p5.webp',
 ]
 
 export function getProjectImage(project: ProjectItem, index = PROJECTS_DATA.indexOf(project)): string {

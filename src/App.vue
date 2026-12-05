@@ -1,21 +1,35 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { currentTheme, saveTheme, type Theme } from '@/theme'
 import { useBootStore } from '@/stores/boot'
 import { useTerminalStore } from '@/stores/terminal'
 import { useScenicStore } from '@/stores/scenic'
 import BootLoader from '@/components/BootLoader.vue'
-import CursorFx from '@/components/CursorFx.vue'
 import FullscreenScenicStage from '@/components/FullscreenScenicStage.vue'
 import PlaneSprite from '@/components/PlaneSprite.vue'
-import ZenTerminalModal from '@/components/ZenTerminalModal.vue'
 import BackToTop from '@/components/BackToTop.vue'
+
+// 终端与自定义光标都不在首屏:拆成异步分片,应用挂载后在后台加载,
+// 不让终端那一千多行代码的解析求值挡在首次绘制前面。
+const CursorFx = defineAsyncComponent(() => import('@/components/CursorFx.vue'))
+const ZenTerminalModal = defineAsyncComponent(() => import('@/components/ZenTerminalModal.vue'))
 
 const terminal = useTerminalStore()
 const scenic = useScenicStore()
+const router = useRouter()
 
 const route = useRoute()
+
+// 路由组件是懒加载的:首个视图挂载前 <main> 是空的,页脚会先画在首屏里、再被整个顶出视口,
+// 记成一次 0.18 的布局偏移。等初始导航完成(含异步组件)再渲染页脚;两者落在同一帧,无中间态。
+const routeReady = ref(false)
+void router
+  .isReady()
+  .then(() => {
+    routeReady.value = true
+  })
+  .catch(() => {})
 
 // FR-THEME-003/004: 手动切换主题并记忆偏好; 支持的浏览器走 View Transition
 const theme = ref<Theme>(currentTheme())
@@ -147,7 +161,7 @@ onBeforeUnmount(() => {
     </main>
 
     <!-- Hallmark Ft4/Ft5 禅意终端 Colophon 页脚 -->
-    <footer class="site-footer">
+    <footer v-if="routeReady" class="site-footer">
       <div class="footer-inner">
         <div
           class="footer-status interactive"

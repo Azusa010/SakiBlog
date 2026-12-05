@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
       @mouseleave="isHovered = false; drawFrame()"
       aria-label="拖拽移动，播放音乐或双击打开终端"
     >
-      <audio ref="audioRef" :src="'/' + audioStore.currentTrack.file" @ended="audioStore.next" preload="auto" autoplay crossorigin="anonymous"></audio>
+      <audio ref="audioRef" :src="'/' + audioStore.currentTrack.file" @ended="audioStore.next" preload="none" crossorigin="anonymous"></audio>
 
       <!-- Command Hub Popup -->
       <div class="cmd-palette" :class="{ 'opacity-100 translate-y-0': isHovered, 'opacity-0 translate-y-2': !isHovered }">

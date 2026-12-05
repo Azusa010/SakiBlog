@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useScenicStore } from '@/stores/scenic'
-import heroLandscape from '@/assets/peaceful-landscape.jpg'
-import valleyLandscape from '@/assets/highland-valley.jpg'
-import lochLandscape from '@/assets/highland-loch.jpg'
-import duskLandscape from '@/assets/hero-dusk.jpg'
+import heroLandscape from '@/assets/peaceful-landscape.webp'
+import valleyLandscape from '@/assets/highland-valley.webp'
+import lochLandscape from '@/assets/highland-loch.webp'
+import duskLandscape from '@/assets/hero-dusk.webp'
 
 import ParticleMountain from '@/components/ParticleMountain.vue'
 
@@ -38,6 +38,12 @@ const stageClass = computed(() => {
 
 // 纯正物理景深滚动视差 + 柔和体感微平移 (彻底废弃突兀扭曲的 3D 纸片倾斜)
 const stageTransform = ref('scale(1.04)')
+
+// 四张全景同屏渲染但只有一张可见:当前场景立即取图,其余等浏览器空闲后再预取,
+// 切换画卷时依然即时,又不会和首屏的 LCP 图片、字体、脚本抢带宽。
+const warm = ref(false)
+let warmTimer: number | undefined
+
 let rafId = 0
 let cleanupFns: (() => void)[] = []
 
@@ -64,6 +70,14 @@ function getSceneTransform(idx: number): string {
 }
 
 onMounted(() => {
+  // requestIdleCallback 不存在时(Safari)退化为 2s 后预取
+  const whenIdle = (window as Window & { requestIdleCallback?: typeof requestIdleCallback }).requestIdleCallback
+  if (whenIdle) {
+    whenIdle(() => (warm.value = true), { timeout: 3000 })
+  } else {
+    warmTimer = window.setTimeout(() => (warm.value = true), 2000)
+  }
+
   if (reducedMotion()) return
 
   let targetScrollY = window.scrollY
@@ -119,7 +133,9 @@ onMounted(() => {
     const mousePanX = currentMouseX * 0.6
     const mousePanY = currentMouseY * 0.4
 
-    stageTransform.value = `scale(${depthScale.toFixed(3)}) translate3d(${mousePanX.toFixed(2)}px, ${(scrollParallaxY + mousePanY).toFixed(2)}px, 0)`
+    const next = `scale(${depthScale.toFixed(3)}) translate3d(${mousePanX.toFixed(2)}px, ${(scrollParallaxY + mousePanY).toFixed(2)}px, 0)`
+    // 追踪收敛后不再写入:否则每一帧都触发一次组件重渲染,页面静止时也空转
+    if (next !== stageTransform.value) stageTransform.value = next
 
     rafId = requestAnimationFrame(renderLoop)
   }
@@ -128,6 +144,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.clearTimeout(warmTimer)
   cleanupFns.forEach((fn) => fn())
   cleanupFns = []
   if (rafId) cancelAnimationFrame(rafId)
@@ -149,9 +166,9 @@ onBeforeUnmount(() => {
       >
         <img
           class="scenic-img hero-img-pan"
-          :src="scene.src"
+          :src="scenic.weights[idx] || warm ? scene.src : undefined"
           :alt="scene.alt"
-          :fetchpriority="idx === 0 ? 'high' : 'auto'"
+          :fetchpriority="scenic.weights[idx] ? 'high' : 'low'"
           decoding="async"
         />
       </div>

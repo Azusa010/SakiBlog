@@ -11,8 +11,10 @@ import { useAuthStore } from '@/stores/auth'
  * The last entry is a catch-all that renders the not-found view
  * (SRS FR-STATE-004).
  *
- * Every view is loaded lazily so the initial bundle only contains the
- * home page.
+ * Every view is loaded lazily so the initial bundle only contains the app
+ * shell. Measured on a throttled phone (4x CPU, 1.6 Mbps): bundling the home
+ * view into the entry chunk delays first paint, because GSAP's parse/evaluate
+ * then runs before anything can mount.
  */
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),

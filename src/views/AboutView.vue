@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useTerminalStore } from '@/stores/terminal'
+import aboutBackdrop from '@/assets/about-backdrop.webp'
 
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
   gsap.registerPlugin(ScrollTrigger)
@@ -76,9 +77,11 @@ onBeforeUnmount(() => {
     <!-- Faint background image for postcard aura -->
     <div class="fixed inset-0 z-0 opacity-20 pointer-events-none" aria-hidden="true">
       <img
-        src="https://images.unsplash.com/photo-1476820865390-c52aeebb9891?q=80&w=2000&auto=format&fit=crop"
+        :src="aboutBackdrop"
         alt="Atmospheric backdrop"
         class="melancholy-img opacity-35"
+        decoding="async"
+        fetchpriority="low"
       />
       <div class="melancholy-overlay"></div>
     </div>

@@ -92,7 +92,14 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
     expect(wrapper.findAll('.pan-panel video')).toHaveLength(4)
     expect(wrapper.findAll('.perspective-card img')).toHaveLength(3)
     expect(wrapper.findAll('.plx-el img')).toHaveLength(5)
-    expect(wrapper.find('.perspective-card img').attributes('src')).toBe('/images/semr62rBJO0.jpg')
+    expect(wrapper.find('.perspective-card img').attributes('src')).toBe('/images/semr62rBJO0.webp')
+
+    // 视频滚到面板居中才取流:挂载后不带 src,只留 data-src,由懒加载的海报垫在下面
+    const video = wrapper.find('.pan-panel video')
+    expect(video.attributes('src')).toBeUndefined()
+    expect(video.attributes('data-src')).toContain('/videos/')
+    expect(video.attributes('preload')).toBe('none')
+    expect(wrapper.find('.pan-panel img').attributes('loading')).toBe('lazy')
   })
 
   it('contains gs-hero-el stagger animation classes and image wrapper', async () => {

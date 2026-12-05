@@ -7,6 +7,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { applyTheme, resolveInitialTheme, watchSystemTheme } from './theme'
+import { preloadCriticalFonts, preloadHeroImage } from '@/lib/preload'
 import { initSmoothScroll } from './lib/smoothScroll'
 import { vReveal } from './directives/reveal'
 import { vSpotlight } from './directives/spotlight'
@@ -16,6 +17,9 @@ import { vScramble } from './directives/scramble'
 applyTheme(resolveInitialTheme())
 watchSystemTheme()
 initSmoothScroll()
+// 首屏字体在挂载前就开始下载(各页都用);首屏大图只有首页需要,非首页落地不浪费这笔流量
+preloadCriticalFonts()
+if (window.location.pathname === '/') preloadHeroImage()
 
 const app = createApp(App)
 

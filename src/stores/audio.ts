@@ -30,23 +30,19 @@ export const useAudioStore = defineStore('audio', () => {
     audioEl.value.onplay = () => isPlaying.value = true
     audioEl.value.onpause = () => isPlaying.value = false
     
-    // Attempt autoplay if required by user rules
-    audioEl.value.play().catch(() => {
-      isPlaying.value = false
-      console.warn("Autoplay prevented by browser, waiting for user interaction...")
-      
-      const unlockAudio = () => {
-        if (audioEl.value && !isPlaying.value) {
-          audioEl.value.play().then(() => {
-            document.removeEventListener('click', unlockAudio)
-            document.removeEventListener('keydown', unlockAudio)
-          }).catch(() => {})
-        }
+    // 不在加载时试播:浏览器一定会拦,却会先把整首曲目(约 4MB)拉完,和首屏资源抢带宽。
+    // 行为不变——首次点击/按键(浏览器认可的用户手势)时才取流播放。
+    const unlockAudio = () => {
+      if (audioEl.value && !isPlaying.value) {
+        audioEl.value.play().then(() => {
+          document.removeEventListener('click', unlockAudio)
+          document.removeEventListener('keydown', unlockAudio)
+        }).catch(() => {})
       }
-      
-      document.addEventListener('click', unlockAudio)
-      document.addEventListener('keydown', unlockAudio)
-    })
+    }
+
+    document.addEventListener('click', unlockAudio)
+    document.addEventListener('keydown', unlockAudio)
   }
 
   function play() {

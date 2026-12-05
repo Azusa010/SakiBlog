@@ -14,23 +14,32 @@ const trackEl = ref<HTMLElement | null>(null)
 const kineticEl = ref<HTMLElement | null>(null)
 const videoEls = ref<HTMLVideoElement[]>([])
 
+import { HERO_SIZES, HERO_SRCSET } from '@/lib/preload'
+
 const galleryImages = {
-  space: '/images/semr62rBJO0.jpg',
-  time: '/images/cSvCNWb6Aic.jpg',
-  void: '/images/1lLqsynNaZY.jpg',
-  texture: '/images/hwLAI5lRhdM.jpg',
-  silence: '/images/Hzc7XsBk8xY.jpg',
+  space: '/images/semr62rBJO0.webp',
+  time: '/images/cSvCNWb6Aic.webp',
+  void: '/images/1lLqsynNaZY.webp',
+  texture: '/images/hwLAI5lRhdM.webp',
+  silence: '/images/Hzc7XsBk8xY.webp',
 }
 
 let ctx: gsap.Context | null = null
 
 // Define the mood videos explicitly for the serenity vibe, decoupled from projects
 const moodVideos = [
-  { id: 1, title: 'Breathe.', video: '/videos/mixkit-gigantic-field-of-sunflowers-on-a-sunny-day-4881-hd-ready.mp4' },
-  { id: 2, title: 'Observe.', video: '/videos/12160567-hd_1280_720_25fps.mp4' },
-  { id: 3, title: 'Reflect.', video: '/videos/5437124-hd_1280_720_24fps.mp4' },
-  { id: 4, title: 'Disconnect.', video: '/videos/7276307-hd_1280_720_18fps.mp4' }
+  { id: 1, title: 'Breathe.', video: '/videos/mixkit-gigantic-field-of-sunflowers-on-a-sunny-day-4881-hd-ready.mp4', poster: '/videos/mixkit-gigantic-field-of-sunflowers-on-a-sunny-day-4881-hd-ready-poster.webp' },
+  { id: 2, title: 'Observe.', video: '/videos/12160567-hd_1280_720_25fps.mp4', poster: '/videos/12160567-hd_1280_720_25fps-poster.webp' },
+  { id: 3, title: 'Reflect.', video: '/videos/5437124-hd_1280_720_24fps.mp4', poster: '/videos/5437124-hd_1280_720_24fps-poster.webp' },
+  { id: 4, title: 'Disconnect.', video: '/videos/7276307-hd_1280_720_18fps.mp4', poster: '/videos/7276307-hd_1280_720_18fps-poster.webp' }
 ]
+
+// 视频等面板滚到居中才取流(preload="none",此前由海报占位),离开即暂停。
+// 四段共约 9MB,不再在首屏和首图、字体、脚本抢带宽。
+function playVideo(video: HTMLVideoElement) {
+  if (!video.getAttribute('src')) video.src = video.dataset.src ?? ''
+  video.play().catch(() => {})
+}
 
 onMounted(() => {
   boot.markAssetsReady()
@@ -79,7 +88,7 @@ onMounted(() => {
             start: 'left center',
             end: 'right center',
             onEnter: () => {
-              video.play()
+              playVideo(video)
               gsap.to(video, { opacity: 1, filter: 'grayscale(0%)', duration: 1, ease: 'power2.out' })
               gsap.to(textOverlay, { opacity: 1, y: 0, duration: 1, delay: 0.2, ease: 'power2.out' })
             },
@@ -89,7 +98,7 @@ onMounted(() => {
               gsap.to(textOverlay, { opacity: 0, y: -20, duration: 1, ease: 'power2.out' })
             },
             onEnterBack: () => {
-              video.play()
+              playVideo(video)
               gsap.to(video, { opacity: 1, filter: 'grayscale(0%)', duration: 1, ease: 'power2.out' })
               gsap.to(textOverlay, { opacity: 1, y: 0, duration: 1, delay: 0.2, ease: 'power2.out' })
             },
@@ -195,7 +204,13 @@ onBeforeUnmount(() => {
 
         <!-- Right Column (Static Photograph from Demo) -->
         <div class="md:col-span-7 h-[65vh] md:h-[85vh] w-full relative order-1 md:order-2 overflow-hidden rounded-sm gs-hero-img-wrap">
-          <img src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=2000&auto=format&fit=crop" class="melancholy-img hero-img-pan gs-hero-img w-full h-full object-cover" alt="Peaceful dark forest lake" />
+          <img
+            :srcset="HERO_SRCSET"
+            :sizes="HERO_SIZES"
+            class="melancholy-img hero-img-pan gs-hero-img w-full h-full object-cover"
+            alt="Peaceful dark forest lake"
+            fetchpriority="high"
+          />
           <div class="melancholy-overlay" aria-hidden="true"></div>
         </div>
       </div>
@@ -210,10 +225,19 @@ onBeforeUnmount(() => {
           :key="item.id"
           class="pan-panel w-[85vw] md:w-[70vw] h-[75vh] mr-[10vw] md:mr-[15vw] flex-shrink-0 relative rounded-sm overflow-hidden bg-black"
         >
+          <!-- 海报用懒加载 <img> 垫在视频下面:poster 属性会被立即全量下载,占不到懒加载的便宜 -->
+          <img
+            :src="item.poster"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            class="absolute inset-0 w-full h-full object-cover"
+            aria-hidden="true"
+          />
           <video 
             ref="videoEls"
-            :src="item.video" 
-            loop muted playsinline
+            :data-src="item.video" 
+            loop muted playsinline preload="none"
             class="absolute inset-0 w-full h-full object-cover opacity-30 grayscale-[40%] transition-opacity duration-700"
           ></video>
           
@@ -248,7 +272,7 @@ onBeforeUnmount(() => {
       <div class="sticky top-0 h-[100vh] overflow-hidden flex items-center justify-center">
         
         <div class="perspective-card absolute w-[80vw] md:w-[50vw] h-[60vh] rounded-xl overflow-hidden border border-white/10" style="transform: translateZ(-3000px); opacity: 0;">
-          <img :src="galleryImages.space" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
+          <img loading="lazy" decoding="async" :src="galleryImages.space" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
           <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span class="font-mono text-xs uppercase tracking-[0.3em] text-slate-400 mb-4">Space</span>
             <h3 class="font-display text-7xl text-white">Depth.</h3>
@@ -256,7 +280,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="perspective-card absolute w-[70vw] md:w-[45vw] h-[55vh] rounded-xl overflow-hidden border border-white/10" style="transform: translateZ(-3000px); opacity: 0;">
-          <img :src="galleryImages.time" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
+          <img loading="lazy" decoding="async" :src="galleryImages.time" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
           <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span class="font-mono text-xs uppercase tracking-[0.3em] text-slate-400 mb-4">Time</span>
             <h3 class="font-display text-7xl text-white">Motion.</h3>
@@ -264,7 +288,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="perspective-card absolute w-[60vw] md:w-[40vw] h-[50vh] rounded-xl overflow-hidden border border-white/10" style="transform: translateZ(-3000px); opacity: 0;">
-          <img :src="galleryImages.void" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
+          <img loading="lazy" decoding="async" :src="galleryImages.void" class="absolute inset-0 w-full h-full object-cover opacity-60 grayscale-[40%]" />
           <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span class="font-mono text-xs uppercase tracking-[0.3em] text-slate-400 mb-4">Void</span>
             <h3 class="font-display text-7xl text-white">Silence.</h3>
@@ -278,23 +302,23 @@ onBeforeUnmount(() => {
     <section id="parallax-section" class="h-[150vh] relative overflow-hidden bg-[#03070d] flex items-center justify-center border-t border-white/5">
       
       <div class="plx-el absolute left-[5%] md:left-[10%] top-[5%] w-[40vw] md:w-[20vw] h-[30vh] rounded-lg overflow-hidden border border-white/5" data-speed="0.15">
-        <img :src="galleryImages.void" class="w-full h-full object-cover grayscale-[50%] opacity-70" />
+        <img loading="lazy" decoding="async" :src="galleryImages.void" class="w-full h-full object-cover grayscale-[50%] opacity-70" />
       </div>
       
       <div class="plx-el absolute right-[5%] md:right-[15%] top-[40%] w-[50vw] md:w-[35vw] h-[40vh] rounded-lg overflow-hidden z-10 border border-white/5" data-speed="-0.25">
-        <img :src="galleryImages.time" class="w-full h-full object-cover grayscale-[30%] opacity-80" />
+        <img loading="lazy" decoding="async" :src="galleryImages.time" class="w-full h-full object-cover grayscale-[30%] opacity-80" />
       </div>
 
       <div class="plx-el absolute left-[25%] top-[60%] w-[35vw] md:w-[15vw] h-[35vw] md:h-[15vw] rounded-full overflow-hidden border border-white/10" data-speed="-0.1">
-        <img :src="galleryImages.texture" class="w-full h-full object-cover grayscale-[60%] opacity-60" />
+        <img loading="lazy" decoding="async" :src="galleryImages.texture" class="w-full h-full object-cover grayscale-[60%] opacity-60" />
       </div>
 
       <div class="plx-el absolute right-[10%] md:right-[20%] top-[10%] w-[25vw] md:w-[15vw] h-[20vh] rounded-lg overflow-hidden border border-white/5" data-speed="0.3">
-        <img :src="galleryImages.space" class="w-full h-full object-cover grayscale-[40%] opacity-50" />
+        <img loading="lazy" decoding="async" :src="galleryImages.space" class="w-full h-full object-cover grayscale-[40%] opacity-50" />
       </div>
 
       <div class="plx-el absolute left-[15%] top-[80%] w-[30vw] md:w-[25vw] h-[25vh] rounded-lg overflow-hidden border border-white/5" data-speed="-0.15">
-        <img :src="galleryImages.silence" class="w-full h-full object-cover grayscale-[50%] opacity-60" />
+        <img loading="lazy" decoding="async" :src="galleryImages.silence" class="w-full h-full object-cover grayscale-[50%] opacity-60" />
       </div>
 
       <div class="z-0 flex flex-col items-center text-center pointer-events-none" style="mix-blend-mode: difference;">

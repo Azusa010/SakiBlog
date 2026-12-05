@@ -4,8 +4,9 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 /**
  * 粒子山(three.js 增强层,约 600KB 懒加载 - Awwwards 级签名时刻):
  * 按山脊函数生成粒子山脉,底部随风水平漂散,鼠标在粒子场中推开涟漪。
- * 触发条件(全部满足才加载):允许动效 + WebGL 可用 + hero 进入视口。
- * 失败时静默,照片底图原样保留(hero 不依赖本组件)。
+ * 触发条件(全部满足才加载):允许动效 + 非手机视口 + WebGL 可用 + hero 进入视口。
+ * 手机上不加载:three.js 分片压缩后仍有 130KB,还要吃掉一段长任务和一个 WebGL 上下文,
+ * 换来的只是几粒微尘。失败时静默,照片底图原样保留(hero 不依赖本组件)。
  */
 const props = defineProps<{
   /** boot 完成后才启动,避免和载入编舞抢性能 */
@@ -22,6 +23,7 @@ function reducedMotion(): boolean {
 
 async function boot() {
   if (disposed || !props.enabled || reducedMotion()) return
+  if (typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches) return
   const mount = mountEl.value
   if (!mount) return
 
