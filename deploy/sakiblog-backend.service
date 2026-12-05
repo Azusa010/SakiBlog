@@ -1,0 +1,31 @@
+[Unit]
+Description=SakiBlog API (FastAPI + uvicorn)
+# MySQL lives on this box: wait for it before starting the app.
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sakiblog
+Group=sakiblog
+WorkingDirectory=/var/www/sakiblog/backend
+EnvironmentFile=/etc/sakiblog/backend.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/var/www/sakiblog/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=3
+
+# Hardening: the app only ever writes under its state directory (uploads).
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+StateDirectory=sakiblog
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
