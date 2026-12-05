@@ -290,6 +290,12 @@ onBeforeUnmount(() => {
   z-index: 2;
 }
 
+/* 浅色主题:正文直接铺在这张照片上,所以罩得更白——照片只留一成影子,深色文字才读得清 */
+:root[data-theme='light'] .melancholy-overlay {
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.7) 0%, rgba(248, 250, 252, 0.94) 100%);
+  mix-blend-mode: normal;
+}
+
 .scenic-tint {
   position: absolute;
   inset: 0;
@@ -349,7 +355,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  opacity: 0.85;
+  /* 平时半隐,悬停才亮:它固定在右下角,会压到短页面的内容 */
+  opacity: 0.5;
   transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.23, 1, 0.32, 1);
   user-select: none;
   animation: info-enter 1.2s cubic-bezier(0.23, 1, 0.32, 1) backwards;
@@ -411,7 +418,7 @@ onBeforeUnmount(() => {
     transform: translateY(15px);
   }
   100% {
-    opacity: 0.85;
+    opacity: 0.5;
     transform: translateY(0);
   }
 }
@@ -434,16 +441,9 @@ onBeforeUnmount(() => {
 
 /* Responsive */
 @media (max-width: 640px) {
+  /* 手机上正文铺满整行,右下角的三行铭牌必然压在字上:只留画面(切场景用终端的 scene 命令) */
   .minimal-info-wrapper {
-    right: 1.5rem;
-    bottom: 1.5rem;
-  }
-  .info-title {
-    font-size: 1.2rem;
-  }
-  .info-location,
-  .info-elevation {
-    font-size: 0.7rem;
+    display: none;
   }
 }
 </style>

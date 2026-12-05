@@ -4,12 +4,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
   fetchPosts,
+  fetchSearch,
   type CategoryWithCount,
   type PostDetail,
   type PostList,
   type SearchResult,
   type TagWithCount,
 } from '@/api/posts'
+import { useScenicStore } from '@/stores/scenic'
 import { useTerminalStore } from '@/stores/terminal'
 import ZenTerminalModal from './ZenTerminalModal.vue'
 
@@ -19,7 +21,7 @@ vi.mock('@/api/posts', async (importOriginal) => {
     ...actual,
     fetchPosts: vi.fn<() => Promise<PostList>>(),
     fetchPost: vi.fn<() => Promise<PostDetail>>(),
-    fetchSearch: vi.fn<() => Promise<SearchResult>>(),
+    fetchSearch: vi.fn<(query: string) => Promise<SearchResult>>(),
     fetchTags: vi.fn<() => Promise<TagWithCount[]>>(),
     fetchCategories: vi.fn<() => Promise<CategoryWithCount[]>>(),
   }
@@ -115,6 +117,21 @@ describe('ZenTerminalModal', () => {
     expect(terminal.isOpen).toBe(false)
   })
 
+  it('scene 切换背景全景并报出当前那一张', async () => {
+    const terminal = useTerminalStore()
+    terminal.open()
+    const wrapper = mount(ZenTerminalModal, {
+      global: { plugins: [router] },
+    })
+
+    await wrapper.find('input.cli-field').setValue('scene 2')
+    await wrapper.find('form.cli-input-row').trigger('submit')
+    await flushPromises()
+
+    expect(useScenicStore().activeIndex).toBe(2)
+    expect(wrapper.text()).toContain(useScenicStore().currentScenic.title)
+  })
+
   it('renders Hallmark studied DNA welcome banner and responds to quick capsule click', async () => {
     vi.mocked(fetchPosts).mockResolvedValue({
       items: [
@@ -177,5 +194,82 @@ describe('ZenTerminalModal', () => {
     expect(wrapper.text()).toContain('精选作品集')
     expect(wrapper.text()).toContain('SakiBlog')
     expect(wrapper.text()).toContain('Aesthetic Fullstack Digital Garden')
+  })
+
+  it('ask 对站内已写明的问题直接作答,且代执行的命令不进历史', async () => {
+    const terminal = useTerminalStore()
+    terminal.open()
+
+    const wrapper = mount(ZenTerminalModal, {
+      global: { plugins: [router] },
+    })
+
+    const input = wrapper.find('input.cli-field')
+    await input.setValue('ask 你是谁')
+    await wrapper.find('form.cli-input-row').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('这个我知道')
+    expect(wrapper.text()).toContain('PROFILE')
+
+    // 按 ↑ 翻到的应该是访客自己敲的指令,而不是终端代为执行的 cat about.md
+    await input.trigger('keydown', { key: 'ArrowUp' })
+    expect((input.element as HTMLInputElement).value).toBe('ask 你是谁')
+  })
+
+  it('ask 把其余问题拆成关键词去检索笔记,并按命中合并', async () => {
+    const hit = {
+      id: 7,
+      title: 'Agent 学习路线',
+      summary: '',
+      cover_image: null,
+      reading_minutes: 3,
+      published_at: '2026-03-01T10:00:00',
+      category: { id: 1, name: '技术' },
+      tags: [],
+    }
+    vi.mocked(fetchSearch).mockImplementation((query) =>
+      Promise.resolve({
+        query,
+        total: query === 'agent' ? 1 : 0,
+        items: query === 'agent' ? [hit] : [],
+      }),
+    )
+    const terminal = useTerminalStore()
+    terminal.open()
+
+    const wrapper = mount(ZenTerminalModal, {
+      global: { plugins: [router] },
+    })
+
+    await wrapper.find('input.cli-field').setValue('ask 如何学习 agent')
+    await wrapper.find('form.cli-input-row').trigger('submit')
+    await flushPromises()
+
+    expect(fetchSearch).toHaveBeenCalledWith('agent')
+    expect(fetchSearch).toHaveBeenCalledWith('学习')
+    expect(wrapper.text()).toContain('围绕「如何学习 agent」')
+    expect(wrapper.text()).toContain('Agent 学习路线')
+  })
+
+  it('ask 不带问题时提示用法;检索无结果时给出下一步', async () => {
+    const terminal = useTerminalStore()
+    terminal.open()
+    const wrapper = mount(ZenTerminalModal, {
+      global: { plugins: [router] },
+    })
+    const input = wrapper.find('input.cli-field')
+    const submit = () => wrapper.find('form.cli-input-row').trigger('submit')
+
+    await input.setValue('ask')
+    await submit()
+    await flushPromises()
+    expect(wrapper.text()).toContain('用法: ask <问题>')
+
+    vi.mocked(fetchSearch).mockResolvedValue({ query: 'x', total: 0, items: [] })
+    await input.setValue('ask 量子纠缠')
+    await submit()
+    await flushPromises()
+    expect(wrapper.text()).toContain('笔记里暂时没有')
   })
 })

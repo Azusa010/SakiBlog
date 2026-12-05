@@ -781,6 +781,11 @@ fieldset {
   color: var(--color-text);
 }
 
+/* 代码块工具条(语言标签 + 复制按钮)的复制逻辑在前台文章页,预览里不显示 */
+.preview-pane :deep(.code-bar) {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .editor-pane-container {
     flex-direction: column;

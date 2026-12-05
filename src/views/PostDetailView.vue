@@ -67,6 +67,22 @@ function scrollToHeading(id: string) {
   if (el) scrollToElement(el)
 }
 
+// 代码块的"复制"按钮在 v-html 里生成(markdown.ts),这里用事件委托接住
+async function onContentClick(event: MouseEvent) {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button.code-copy')
+  if (!button) return
+  const code = button.closest('.code-block')?.querySelector('code')?.textContent ?? ''
+  try {
+    await navigator.clipboard.writeText(code)
+    button.textContent = '已复制 ✓'
+  } catch {
+    button.textContent = '复制失败'
+  }
+  window.setTimeout(() => {
+    button.textContent = '复制'
+  }, 1600)
+}
+
 async function load() {
   status.value = 'loading'
   try {
@@ -82,8 +98,6 @@ watch(() => route.params.id, load, { immediate: true })
 
 <template>
   <article class="article-page">
-    <div class="read-progress" aria-hidden="true"></div>
-
     <div v-if="status === 'loading'" class="state-box loading">
       <div class="state-spinner" aria-hidden="true"></div>
       <p>正在展卷…</p>
@@ -164,7 +178,7 @@ watch(() => route.params.id, load, { immediate: true })
 
           <!-- renderMarkdown 输出已安全转义 -->
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <div ref="contentEl" v-reveal="2" class="post-content" v-html="renderedContent"></div>
+          <div ref="contentEl" v-reveal="2" class="post-content" @click="onContentClick" v-html="renderedContent"></div>
 
           <!-- 上下篇导航 -->
           <nav
@@ -208,32 +222,6 @@ watch(() => route.params.id, load, { immediate: true })
   width: 100%;
   max-width: 78rem;
   margin-inline: 0;
-}
-
-/* 顶部滚动进度条 */
-.read-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-high));
-  transform-origin: left;
-  z-index: var(--z-toast);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll()) {
-    .read-progress {
-      animation: read-progress linear both;
-      animation-timeline: scroll(root);
-    }
-  }
-}
-
-@keyframes read-progress {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
 }
 
 .state-box {
@@ -423,10 +411,138 @@ watch(() => route.params.id, load, { immediate: true })
 
 /* Markdown 排版深度样式 */
 .post-content {
+  /* 代码高亮色板:深色为冷调蓝绿,浅色整体压深一档 */
+  --code-kw: #93c5fd;
+  --code-str: #86efac;
+  --code-num: #fcd34d;
+  --code-fn: #bfdbfe;
+  --code-dec: #c4b5fd;
+  --code-cmt: #64748b;
   font-size: 1.05rem;
   line-height: 1.85;
   color: var(--color-text);
   word-break: break-word;
+}
+
+:root[data-theme='light'] .post-content {
+  --code-kw: #1d4ed8;
+  --code-str: #047857;
+  --code-num: #b45309;
+  --code-fn: #1e40af;
+  --code-dec: #6d28d9;
+  --code-cmt: #94a3b8;
+}
+
+/* 金句拉引(> [!quote])与首字下沉:由 markdown.ts 生成标记,原先没有对应样式 */
+:deep(.pull-quote) {
+  margin: var(--space-xl) 0;
+  padding: var(--space-xs) 0 var(--space-xs) var(--space-md);
+  border-left: 2px solid var(--color-accent);
+  font-family: var(--font-accent);
+  font-style: italic;
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+:deep(.pull-quote p) {
+  margin: 0;
+}
+
+:deep(.drop-cap) {
+  float: left;
+  padding: 0.06em 0.12em 0 0;
+  color: var(--color-accent);
+  font-family: var(--font-display);
+  font-size: 4.4em;
+  font-weight: 500;
+  line-height: 0.8;
+}
+
+/* 代码块:语言标签 + 复制按钮 + 行号(CSS 计数器) */
+:deep(.code-block) {
+  margin: var(--space-lg) 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-secondary);
+}
+
+:deep(.code-bar) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.6rem 0.35rem 1.1rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+:deep(.code-copy) {
+  padding: 0.15rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+:deep(.code-copy:hover) {
+  border-color: var(--color-accent);
+  color: var(--color-accent-high);
+}
+
+:deep(.cl) {
+  position: relative;
+  display: block;
+  padding-left: 3.8rem;
+}
+
+:deep(.cl::before) {
+  position: absolute;
+  left: 0;
+  width: 2.7rem;
+  color: var(--color-text-dim);
+  content: counter(line);
+  counter-increment: line;
+  text-align: right;
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(.tok-kw) {
+  color: var(--code-kw);
+  font-weight: 500;
+}
+
+:deep(.tok-str) {
+  color: var(--code-str);
+}
+
+:deep(.tok-num) {
+  color: var(--code-num);
+}
+
+:deep(.tok-fn) {
+  color: var(--code-fn);
+}
+
+:deep(.tok-dec) {
+  color: var(--code-dec);
+}
+
+:deep(.tok-cmt) {
+  color: var(--code-cmt);
+  font-style: italic;
 }
 
 :deep(.post-content h2) {
@@ -481,6 +597,27 @@ watch(() => route.params.id, load, { immediate: true })
 :deep(.post-content pre code) {
   font-size: 0.9em;
   line-height: 1.65;
+}
+
+/* 代码块外壳(.code-block)已经带了边框和底色,里面的 pre 要还原成裸的。必须写在上面那条 pre 规则之后:两者优先级相同 */
+:deep(.code-block pre) {
+  margin: 0;
+  padding: var(--space-md) var(--space-md) var(--space-md) 0;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  counter-reset: line;
+}
+
+:deep(.code-block pre code) {
+  font-size: 0.875rem;
+}
+
+:deep(.post-content hr) {
+  height: 1px;
+  margin: var(--space-xl) 0;
+  border: 0;
+  background: var(--color-border);
 }
 
 :deep(.post-content ul),

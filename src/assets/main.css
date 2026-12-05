@@ -39,13 +39,24 @@
   --backdrop-blur: blur(16px);
   --backdrop-blur-heavy: blur(24px);
 
-  /* 字体族规范 */
-  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', sans-serif;
-  --font-display: 'Cormorant Garamond', serif;
-  --font-accent: 'EB Garamond', serif;
+  /* 字体族规范(标题衬线补上中文宋体兜底:Cormorant 没有汉字,否则中文标题会落到黑体) */
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-display: 'Cormorant Garamond', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
+  --font-accent: 'EB Garamond', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
   --font-serif: 'Cinzel', 'Playfair Display', 'Cormorant Garamond', 'Baskerville', 'Georgia', 'Times New Roman', serif;
   --font-serif-body: 'Cormorant Garamond', 'Baskerville', 'Georgia', 'Times New Roman', serif;
+
+  /* 语义色板:tailwind.css 把 slate / blue / white 工具类指到这里,浅色主题整组翻转 */
+  --t-strong: #f1f5f9;
+  --t-heading: #e2e8f0;
+  --t-heading-2: #cbd5e1;
+  --t-body: #94a3b8;
+  --t-dim: #64748b;
+  --t-blue-200: #bfdbfe;
+  --t-accent: #93c5fd;
+  --t-blue-400: #60a5fa;
+  --t-white: #ffffff;
 
   /* 4-point 命名间距与向后兼容映射 */
   --space-3xs: 0.25rem;
@@ -118,12 +129,29 @@
   --color-code-cyan: #0284c7;
   --color-code-blue: #2563eb;
   --color-code-frost: #3b82f6;
+
+  /* 浅色 = 同一套蓝调的日间版:墨色标题、深蓝强调,发丝线由白换成墨 */
+  --t-strong: #020617;
+  --t-heading: #0f172a;
+  --t-heading-2: #1e293b;
+  --t-body: #475569;
+  --t-dim: #64748b;
+  --t-blue-200: #1d4ed8;
+  --t-accent: #2563eb;
+  --t-blue-400: #3b82f6;
+  --t-white: #0f172a;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* 浅色主题:照片上的 melancholy 罩由"压暗"改成"乳白薄雾",深色文字才读得出来 */
+:root[data-theme='light'] .melancholy-overlay {
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.3) 0%, rgba(248, 250, 252, 0.9) 100%);
+  mix-blend-mode: normal;
 }
 
 html {
@@ -220,84 +248,195 @@ button:active:not(:disabled),
   letter-spacing: 0.12em;
 }
 
-/* 标题规范:严禁斜体大标题,保持温润典雅的罗马体 */
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--font-display);
-  font-style: normal;
-  line-height: 1.25;
-  margin: 0 0 var(--space-4);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--color-text);
+/*
+ * 元素默认样式必须放进 base 层。未分层的元素规则会压过 Tailwind 工具类:
+ * h1–h4 的字号/颜色让 text-9xl、text-slate-200 全站失效,p 的外边距让 mb-* 失效,
+ * 按钮的圆角让 rounded-full 失效。分层后工具类按预期生效,组件自己的(未分层)样式仍然优先。
+ */
+@layer base {
+  /* 标题规范:严禁斜体大标题,保持温润典雅的罗马体 */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-style: normal;
+    line-height: 1.25;
+    margin: 0 0 var(--space-4);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--color-text);
+  }
+
+  h1 {
+    font-size: clamp(2rem, 4vw, 3rem);
+  }
+
+  h2 {
+    font-size: clamp(1.4rem, 2.8vw, 2rem);
+  }
+
+  h3 {
+    font-size: clamp(1.15rem, 2vw, 1.45rem);
+  }
+
+  p {
+    margin: 0 0 var(--space-4);
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+    transition:
+      color var(--dur-fast) ease,
+      opacity var(--dur-fast) ease;
+  }
+
+  a:hover {
+    color: var(--color-accent-high);
+  }
+
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+
+  code {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xs);
+    padding: 0.15em 0.4em;
+    color: var(--color-code-frost);
+  }
+
+  pre {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    backdrop-filter: var(--backdrop-blur);
+    overflow-x: auto;
+    padding: var(--space-md);
+  }
+
+  pre code {
+    background-color: transparent;
+    border: none;
+    padding: 0;
+    color: var(--color-text);
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font-family: inherit;
+    border-radius: var(--radius-sm);
+  }
 }
 
-h1 {
-  font-size: clamp(2rem, 4vw, 3rem);
+/*
+ * 路由滚动进度(App.vue 里的 .route-progress):纯 CSS 滚动驱动,零脚本。
+ * 进度线与末端的光点共用同一条 root 滚动时间线;不支持该特性的浏览器(Firefox)不显示。
+ */
+.route-progress,
+.route-progress::after {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-toast);
+  pointer-events: none;
+  display: none;
 }
 
-h2 {
-  font-size: clamp(1.4rem, 2.8vw, 2rem);
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll(root)) {
+    .route-progress {
+      display: block;
+      width: 100%;
+      height: 1px;
+      transform-origin: left;
+      background: linear-gradient(90deg, var(--color-accent), var(--color-accent-high));
+      animation: route-progress linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .route-progress::after {
+      display: block;
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: var(--color-accent-high);
+      box-shadow:
+        0 0 10px 2px var(--color-accent),
+        0 0 24px 6px var(--color-accent-glow);
+      animation: route-comet linear both;
+      animation-timeline: scroll(root);
+    }
+  }
 }
 
-h3 {
-  font-size: clamp(1.15rem, 2vw, 1.45rem);
+@keyframes route-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
-p {
-  margin: 0 0 var(--space-4);
+@keyframes route-comet {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100vw);
+  }
 }
 
-a {
-  color: var(--color-accent);
-  text-decoration: none;
-  transition:
-    color var(--dur-fast) ease,
-    opacity var(--dur-fast) ease;
+/*
+ * 音乐律动:--beat(低频,0..1)与 --level(整体响度,0..1)由 stores/audio.ts 在播放时逐帧写到 <html>。
+ * 只在播放中(html.audio-on)生效,页面静止时没有任何开销。
+ */
+html.audio-on {
+  --beat: 0;
+  --level: 0;
 }
 
-a:hover {
-  color: var(--color-accent-high);
+html.audio-on .vibe-glow {
+  text-shadow:
+    0 0 calc(18px + var(--beat) * 46px) rgba(147, 197, 253, calc(0.1 + var(--beat) * 0.45)),
+    0 0 calc(60px + var(--beat) * 120px) rgba(96, 165, 250, calc(var(--beat) * 0.2));
 }
 
-code,
-pre {
-  font-family: var(--font-mono);
-  font-size: 0.88em;
+html.audio-on .vibe-breathe {
+  transform: scale(calc(1 + var(--beat) * 0.012));
 }
 
-code {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xs);
-  padding: 0.15em 0.4em;
-  color: var(--color-code-frost);
+/* 全页光晕(App.vue 里的 .vibe-aura):只加光不挡字。深色用滤色提亮,浅色用正片叠染一层蓝 */
+.vibe-aura {
+  display: none;
+  position: fixed;
+  inset: -20vmax;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 55% 45% at 18% 82%, rgba(96, 165, 250, 0.3), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 84% 16%, rgba(147, 197, 253, 0.22), transparent 70%);
+  mix-blend-mode: screen;
+  will-change: opacity, transform;
 }
 
-pre {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  backdrop-filter: var(--backdrop-blur);
-  overflow-x: auto;
-  padding: var(--space-md);
+:root[data-theme='light'] .vibe-aura {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
 }
 
-pre code {
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  color: var(--color-text);
-}
-
-input,
-textarea,
-select,
-button {
-  font-family: inherit;
-  border-radius: var(--radius-sm);
+html.audio-on .vibe-aura {
+  display: block;
+  opacity: calc(var(--level) * 1.2);
+  transform: scale(calc(1 + var(--beat) * 0.12));
 }
 
 :focus-visible {
@@ -363,22 +502,6 @@ html.cursor-fx [aria-disabled='true'] {
     opacity: 1;
     transform: none;
     filter: blur(0);
-  }
-
-  .route-enter-active,
-  .route-leave-active {
-    transition:
-      opacity 0.25s var(--ease-out),
-      transform 0.25s var(--ease-out);
-  }
-
-  .route-enter-from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  .route-leave-to {
-    opacity: 0;
   }
 }
 

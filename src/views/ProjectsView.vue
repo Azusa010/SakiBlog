@@ -11,6 +11,7 @@ import {
 } from '@/data/projects'
 import { useTerminalStore } from '@/stores/terminal'
 import { getProjectImage } from '@/lib/projects'
+import { vSplit } from '@/directives/split'
 
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
   gsap.registerPlugin(ScrollTrigger)
@@ -118,10 +119,10 @@ onBeforeUnmount(() => {
     <div class="pt-20 md:pt-32 px-6 md:px-16 max-w-[1400px] mx-auto pb-32">
       <!-- Header -->
       <header class="mb-16 md:mb-24 gs-reveal">
-        <p class="font-accent text-blue-400/50 mb-4 text-sm uppercase tracking-widest">
+        <p class="font-accent text-blue-400/70 mb-4 text-sm uppercase tracking-widest">
           Selected Works · 作品集与工坊
         </p>
-        <h1 class="font-display text-5xl md:text-7xl lg:text-8xl text-slate-200">
+        <h1 v-split class="font-display text-5xl md:text-7xl lg:text-8xl text-slate-200">
           The Portfolio.
         </h1>
         
@@ -163,7 +164,9 @@ onBeforeUnmount(() => {
               <span>{{ String(index + 1).padStart(2, '0') }} — {{ project.category.toUpperCase() }}</span>
             </p>
 
-            <h2 class="font-display text-[12vw] md:text-[10vw] leading-[0.9] tracking-tight text-slate-200 port-title whitespace-nowrap parallax-text">
+            <h2 class="font-display text-[12vw] md:text-[10vw] leading-[0.9] tracking-tight text-slate-200 port-title whitespace-nowrap parallax-text"
+              :style="{ viewTransitionName: `project-title-${project.id}` }"
+            >
               {{ project.title }}
             </h2>
             
@@ -176,6 +179,7 @@ onBeforeUnmount(() => {
           <div
             class="port-img-wrap"
             :class="index % 2 === 1 ? 'port-img-wrap-alt' : ''"
+            :style="{ viewTransitionName: `project-media-${project.id}` }"
           >
             <img
               :src="getProjectImage(project, index)"

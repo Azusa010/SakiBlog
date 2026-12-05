@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { currentTheme, saveTheme, type Theme } from '@/theme'
+import { vtNavigating } from '@/router'
 import { useBootStore } from '@/stores/boot'
 import { useTerminalStore } from '@/stores/terminal'
 import { useScenicStore } from '@/stores/scenic'
@@ -37,6 +38,34 @@ const theme = ref<Theme>(currentTheme())
 function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
+
+/*
+ * 路由切换的淡入淡出走 Web Animations,而不是 CSS 过渡类:
+ * View Transition 的回调期间浏览器不出帧,CSS 过渡永远等不到结束,新页面就进不了快照(标题/图片飞行无从谈起)。
+ * 其余导航(前进/后退等)照常播 250ms 的淡入淡出。
+ */
+const ROUTE_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+
+function routeMotion(el: Element, done: () => void, keyframes: Keyframe[]) {
+  if (prefersReducedMotion() || typeof (el as HTMLElement).animate !== 'function') {
+    done()
+    return
+  }
+  if (vtNavigating.value) {
+    // 过渡期间直接放行,但不能同步放行:out-in 会在同一次 patch 里重入更新,占位节点还没挂上,Vue 直接抛错。
+    // 挪到本次刷新之后(微任务在过渡回调里照常运行)。
+    void nextTick(done)
+    return
+  }
+  ;(el as HTMLElement).animate(keyframes, { duration: 250, easing: ROUTE_EASE }).finished.then(done, done)
+}
+
+const onRouteLeave = (el: Element, done: () => void) => routeMotion(el, done, [{ opacity: 1 }, { opacity: 0 }])
+const onRouteEnter = (el: Element, done: () => void) =>
+  routeMotion(el, done, [
+    { opacity: 0, transform: 'translateY(10px)' },
+    { opacity: 1, transform: 'none' },
+  ])
 
 function toggleTheme(event?: MouseEvent) {
   const next: Theme = theme.value === 'dark' ? 'light' : 'dark'
@@ -127,32 +156,48 @@ onBeforeUnmount(() => {
     <FullscreenScenicStage v-if="!isHome && route.path !== '/projects' && !route.path.startsWith('/projects/')" />
 
     <!-- Editorial Minimal Navigation -->
-    <nav 
-      class="fixed top-0 left-0 w-full z-[100] px-8 md:px-16 py-8 flex justify-between items-center mix-blend-difference transition-all duration-700"
+    <nav
+      class="top-nav fixed top-0 left-0 w-full z-[100] px-4 md:px-16 py-5 md:py-8 flex justify-between items-center transition-all duration-700"
       :class="{ 'opacity-0 -translate-y-4': !boot.done && isHome, 'opacity-100 translate-y-0': boot.done || !isHome }"
     >
-      <RouterLink to="/" class="text-lg tracking-widest uppercase text-slate-300 font-accent hover:text-white transition-colors">Saki</RouterLink>
+      <RouterLink to="/" class="text-base md:text-lg tracking-widest uppercase text-slate-300 font-accent hover:text-white transition-colors">Saki</RouterLink>
       
-      <div class="flex items-center gap-6 md:gap-8 text-xs md:text-sm tracking-widest uppercase text-slate-400">
+      <div class="flex items-center gap-3 md:gap-8 text-[11px] md:text-sm tracking-widest uppercase text-slate-400">
         <RouterLink to="/" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">Home</RouterLink>
         <RouterLink to="/projects" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">Works</RouterLink>
         <RouterLink to="/posts" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">Notes</RouterLink>
         <RouterLink to="/about" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">About</RouterLink>
         
         <!-- Terminal & Theme Actions in minimal style -->
-        <button type="button" class="hover:text-blue-300 transition-colors" @click="toggleTheme($event)" aria-label="Toggle Theme">
-          {{ theme === 'dark' ? '☀' : '☾' }}
+        <button
+          type="button"
+          class="nav-icon hover:text-blue-300 transition-colors"
+          :aria-label="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
+          :title="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
+          @click="toggleTheme($event)"
+        >
+          <!-- 太阳 / 月亮:内联 SVG,避免字符图标在各平台被渲染成表情 -->
+          <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
         </button>
-        <button type="button" class="hover:text-blue-300 transition-colors font-mono" @click="terminal.toggle()" aria-label="Toggle Terminal">
+        <button type="button" class="hover:text-blue-300 transition-colors font-mono text-[13px] md:text-sm" aria-label="打开终端" title="打开终端 (Ctrl+K)" @click="terminal.toggle()">
           &gt;_
         </button>
       </div>
     </nav>
 
+    <div class="route-progress" aria-hidden="true"></div>
+
     <main class="site-main" :class="{ 'is-home': isHome }">
       <!-- 缓存文章列表页, 返回时保留筛选/分页/滚动状态(FR-LIST-006) -->
+      <!-- 过渡用上面的 JS 钩子(:css="false"),不要改回 CSS 类:见 routeMotion 的说明 -->
       <RouterView v-slot="{ Component }">
-        <Transition name="route" mode="out-in">
+        <Transition :css="false" mode="out-in" @leave="onRouteLeave" @enter="onRouteEnter">
           <KeepAlive include="PostsView">
             <component :is="Component" />
           </KeepAlive>
@@ -189,6 +234,9 @@ onBeforeUnmount(() => {
 
     <PlaneSprite />
 
+    <!-- 音乐律动的全页光晕:仅播放时显示,随低频呼吸 -->
+    <div class="vibe-aura" aria-hidden="true"></div>
+
     <CursorFx />
 
     <ZenTerminalModal />
@@ -204,6 +252,28 @@ onBeforeUnmount(() => {
 }
 
 /* Minimal Editorial Nav Link Styles */
+/*
+ * 顶部衬底:由页面底色渐隐的薄纱。原先靠 mix-blend-difference 保证可读,
+ * 但压在亮色视频或某些背景上时文字会反相成深色,等于隐形。
+ */
+.top-nav {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-bg) 82%, transparent),
+    transparent
+  );
+}
+
+.nav-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-icon svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+
 .nav-link {
   position: relative;
   overflow: hidden;
@@ -225,7 +295,7 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 .nav-link.active {
-  color: #fff;
+  color: var(--t-white);
 }
 
 /* N5 悬浮毛玻璃胶囊导航 */
@@ -452,6 +522,13 @@ onBeforeUnmount(() => {
 
 .site-main.is-home {
   max-width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* 电影式 hero 的作品页:主图要通栏贴顶(见 ProjectDetailView 的 .is-scrub),内容区同样不留白、不限宽 */
+.site-main:has(.project-detail.is-scrub) {
+  max-width: none;
   margin: 0;
   padding: 0;
 }

@@ -5,8 +5,26 @@
  * 前台渲染为拉引;首段自动首字下沉。
  */
 import MarkdownIt from 'markdown-it'
+import { highlight } from './lib/highlight'
 
 const md = new MarkdownIt({ html: false, linkify: true })
+
+// 代码块:自行高亮,输出 <div class="code-block">(语言标签 + 复制按钮 + 带行号的代码),覆盖默认的 fence 输出。
+// 样式与复制逻辑在 PostDetailView;管理端预览里 .code-bar 被隐藏。
+md.renderer.rules.fence = (tokens, idx) => {
+  const token = tokens[idx]
+  // 语言名来自文章正文,只放行安全字符
+  const raw = (token?.info ?? '').trim().split(/\s+/)[0] ?? ''
+  const lang = /^[a-z0-9+#.-]{1,24}$/i.test(raw) ? raw.toLowerCase() : ''
+  // 围栏内容的末尾自带一个换行,去掉它,否则代码块末尾会多出一个空行号
+  const code = (token?.content ?? '').replace(/\n$/, '')
+  return [
+    '<div class="code-block">',
+    `<div class="code-bar"><span class="code-lang">${lang}</span><button type="button" class="code-copy" aria-label="复制代码">复制</button></div>`,
+    `<pre><code${lang ? ` class="language-${lang}"` : ''}>${highlight(code, lang)}</code></pre>`,
+    '</div>',
+  ].join('')
+}
 
 // 外部链接新窗口打开并剥离 opener(FR-ARTICLE-004 / NFR-SEC-002)
 const defaultLinkOpen = md.renderer.rules.link_open

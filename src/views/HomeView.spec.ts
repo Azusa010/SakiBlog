@@ -4,6 +4,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import HomeView from './HomeView.vue'
 
+// 首页的收尾索引自己请求文章接口,单独在 HomeBridge.spec.ts 里测;这里用桩替掉,不发真实请求
+const HomeBridge = { template: '<div class="home-bridge-stub" />' }
+
 describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
   let router: ReturnType<typeof createRouter>
 
@@ -51,8 +54,7 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
       global: {
         plugins: [router],
         stubs: {
-          FullscreenScenicStage: true,
-          ParticleMountain: true,
+          HomeBridge,
         },
       },
     })
@@ -61,8 +63,10 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
 
     // Editorial Volume & Heading
     expect(wrapper.text()).toContain('Volume IV — Serenity')
-    expect(wrapper.text()).toContain('Into the')
-    expect(wrapper.text()).toContain('Blue.')
+    // 大标题被 SplitText 切成行与词(词之间不留空白节点),原文完整保留在 aria-label 上
+    const heroTitle = wrapper.find('h1')
+    expect(heroTitle.attributes('aria-label')).toBe('Into the Blue.')
+    expect(heroTitle.text()).toBe('Into theBlue.')
 
     // Editorial Description
     expect(wrapper.text()).toContain('Quiet observations on design')
@@ -82,8 +86,7 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
       global: {
         plugins: [router],
         stubs: {
-          FullscreenScenicStage: true,
-          ParticleMountain: true,
+          HomeBridge,
         },
       },
     })
@@ -100,6 +103,11 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
     expect(video.attributes('data-src')).toContain('/videos/')
     expect(video.attributes('preload')).toBe('none')
     expect(wrapper.find('.pan-panel img').attributes('loading')).toBe('lazy')
+
+    // 3D 隧道:perspective 只作用于直接子元素,卡片要有景深,内层必须 preserve-3d(且不能再裁切,裁切交给外层)
+    const tunnel = wrapper.find('#perspective-section')
+    expect(tunnel.classes()).toContain('overflow-clip')
+    expect(tunnel.find('div').classes()).toContain('[transform-style:preserve-3d]')
   })
 
   it('contains gs-hero-el stagger animation classes and image wrapper', async () => {
@@ -107,15 +115,15 @@ describe('HomeView (Editorial Layout & Blue Melancholy)', () => {
       global: {
         plugins: [router],
         stubs: {
-          FullscreenScenicStage: true,
-          ParticleMountain: true,
+          HomeBridge,
         },
       },
     })
     await flushPromises()
 
+    // 眉题、简介、入口三处走 gs-hero-el 错峰入场;大标题改由 v-split 逐行揭幕
     const animatedEls = wrapper.findAll('.gs-hero-el')
-    expect(animatedEls.length).toBeGreaterThanOrEqual(4)
+    expect(animatedEls.length).toBeGreaterThanOrEqual(3)
 
     const imgWrap = wrapper.find('.gs-hero-img-wrap')
     expect(imgWrap.exists()).toBe(true)

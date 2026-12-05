@@ -13,6 +13,14 @@ export function getProjectImage(project: ProjectItem, index = PROJECTS_DATA.inde
   return project.coverImage || FALLBACK_IMAGES[Math.max(0, index) % FALLBACK_IMAGES.length]!
 }
 
+/**
+ * 滚动驱动用的视频变体(<名字>-scrub.mp4):960 宽、每 12 帧一个关键帧,
+ * 每次 seek 最多解码 12 帧,滚轮才能当播放头用。原片整段只有 1–3 个关键帧,逐帧定位会卡。
+ */
+export function getScrubVideo(videoUrl: string): string {
+  return videoUrl.replace(/\.mp4$/, '-scrub.mp4')
+}
+
 export function getProject(id: string): ProjectItem | undefined {
   return PROJECTS_DATA.find((project) => project.id === id)
 }

@@ -11,8 +11,10 @@ import {
 } from '@/api/posts'
 import { useTerminalStore } from '@/stores/terminal'
 import { useAudioStore } from '@/stores/audio'
+import { useScenicStore } from '@/stores/scenic'
 import { currentTheme, saveTheme, type Theme } from '@/theme'
 import { PROJECTS_DATA } from '@/data/projects'
+import { extractTerms, mergeSearchHits } from '@/lib/ask'
 
 interface TerminalItem {
   id: number
@@ -35,6 +37,7 @@ interface OutputBlock {
 
 const terminal = useTerminalStore()
 const audioStore = useAudioStore()
+const scenic = useScenicStore()
 const router = useRouter()
 
 const inputQuery = ref('')
@@ -64,9 +67,25 @@ const COMMANDS = [
   'contact',
   'theme',
   'whoami',
+  'ask',
   'clear',
   'music',
+  'scene',
   'exit',
+]
+
+/*
+ * ask:自然语言提问。站内已经写明的事直接给答案(转成对应命令执行),
+ * 其余问题抽出关键词去检索全站笔记。
+ */
+const KNOWN_ANSWERS: { test: RegExp; command?: string; reply?: string[] }[] = [
+  { test: /你是谁|who are you|作者|名片|关于你|about you/i, command: 'cat about.md' },
+  { test: /联系|邮箱|微信|找到你|contact|e-?mail/i, command: 'contact' },
+  { test: /技术栈|技能|会用|擅长|stack|skill/i, command: 'skills' },
+  { test: /作品|项目|做过|portfolio|project/i, command: 'projects' },
+  { test: /音乐|歌|bgm|music/i, command: 'music' },
+  { test: /主题|深色|浅色|暗色|亮色|夜间|theme|dark|light/i, reply: ['theme light / theme dark 切换到指定主题;', 'theme 或 theme toggle 在两者之间切换。'] },
+  { test: /命令|指令|怎么用|能做什么|help|command/i, command: 'help' },
 ]
 
 function addBlock(block: Omit<OutputBlock, 'id'>) {
@@ -93,11 +112,65 @@ function resetBanner() {
 
 resetBanner()
 
-async function handleCommand(raw: string) {
+async function answer(question: string) {
+  if (!question) {
+    addBlock({ type: 'error', tag: '[ask]', tagType: 'error', text: '用法: ask <问题> (例: ask 如何学习 agent)' })
+    return
+  }
+
+  const known = KNOWN_ANSWERS.find((item) => item.test.test(question))
+  if (known?.command) {
+    addBlock({ type: 'success', tag: '[ask]', tagType: 'success', text: '这个我知道——' })
+    await handleCommand(known.command, false)
+    return
+  }
+  if (known?.reply) {
+    addBlock({ type: 'output', tag: '[ask]', tagType: 'info', lines: known.reply })
+    return
+  }
+
+  const terms = extractTerms(question)
+  if (terms.length === 0) {
+    addBlock({ type: 'error', tag: '[ask]', tagType: 'error', text: '没听清想问什么。试试: ask 如何学习 agent' })
+    return
+  }
+  isBusy.value = true
+  try {
+    const posts = mergeSearchHits(await Promise.all(terms.map((term) => fetchSearch(term))))
+    if (posts.length === 0) {
+      addBlock({
+        type: 'output',
+        tag: '[ask]',
+        tagType: 'info',
+        lines: [`笔记里暂时没有和「${terms.slice(0, 3).join(' / ')}」相关的内容。`, '换个说法再问,或输入 ls 看看现有的卷轴。'],
+      })
+    } else {
+      addBlock({
+        type: 'table',
+        tag: '[ask]',
+        tagType: 'success',
+        text: `围绕「${question}」,我在笔记里找到 ${posts.length} 篇相关的:`,
+        items: posts.slice(0, 5).map((p: PostSummary) => ({
+          id: p.id,
+          title: p.title,
+          subtitle: `${p.category?.name ?? '随笔'} · ${p.published_at.slice(0, 10)}`,
+          path: `/posts/${p.id}`,
+        })),
+      })
+    }
+  } catch {
+    addBlock({ type: 'error', tag: '[ask]', tagType: 'error', text: '检索失败,请稍后重试。' })
+  } finally {
+    isBusy.value = false
+  }
+}
+
+async function handleCommand(raw: string, remember = true) {
   const trimmed = raw.trim()
   if (!trimmed) return
 
-  history.value.push(trimmed)
+  // ask 代为执行的命令不进历史:按 ↑ 翻到的应该是访客自己敲过的指令
+  if (remember) history.value.push(trimmed)
   historyIndex.value = -1
 
   const [cmd, ...args] = trimmed.split(/\s+/)
@@ -130,7 +203,9 @@ async function handleCommand(raw: string) {
           '  contact             获取开发者公开联络通道',
           '  theme [light|dark]  切换或查看当前界面主题 (light, dark, toggle)',
           '  music [subcmd]      终端音乐播放器 (play, pause, next, prev, vol <0-100>)',
+          '  scene [0-3]         切换背景全景 (不带参数切到下一张; 手机上没有铭牌,用这条)',
           '  whoami              打印当前终端访客权限与身份',
+          '  ask <问题>          自然语言提问:站内写明的直接回答,其余去笔记里找 (例: ask 如何学习 agent)',
           '  clear               清空屏幕并重置回初始视窗',
           '  exit / quit         退出终端控制台 (快捷键: ESC)',
         ],
@@ -173,6 +248,19 @@ async function handleCommand(raw: string) {
           ]
         })
       }
+      break
+    }
+
+    case 'scene': {
+      const index = parseInt(args[0] ?? '')
+      if (!isNaN(index)) scenic.setScene(index)
+      else scenic.nextScene()
+      addBlock({
+        type: 'output',
+        tag: '[scene]',
+        tagType: 'success',
+        text: `🏔️ 当前全景: ${scenic.currentScenic.title} — ${scenic.currentScenic.artistLine}`,
+      })
       break
     }
 
@@ -540,6 +628,11 @@ async function handleCommand(raw: string) {
       })
       break
     }
+
+    case 'ask':
+    case '问':
+      await answer(argStr)
+      break
 
     default:
       addBlock({

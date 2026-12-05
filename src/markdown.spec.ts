@@ -29,4 +29,23 @@ describe('renderMarkdown', () => {
     const longText = '文字'.repeat(350)
     expect(estimateReadingMinutes(longText)).toBe(2)
   })
+
+  it('renders fenced code as a highlighted block with a language label and a copy button', () => {
+    const rendered = renderMarkdown('```python\nsay("hi")\n```')
+    expect(rendered).toContain('<div class="code-block">')
+    expect(rendered).toContain('<span class="code-lang">python</span>')
+    expect(rendered).toContain('<button type="button" class="code-copy"')
+    expect(rendered).toContain('<code class="language-python">')
+    expect(rendered).toContain('<span class="tok-fn">say</span>')
+    expect(rendered).toContain('<span class="tok-str">&quot;hi&quot;</span>')
+    expect(rendered.match(/<span class="cl">/g)).toHaveLength(1)
+  })
+
+  it('escapes code content and drops unsafe language names', () => {
+    const rendered = renderMarkdown('```x" onclick="alert(1)\n<script>alert(1)</script>\n```')
+    expect(rendered).not.toContain('<script')
+    expect(rendered).not.toContain('onclick')
+    expect(rendered).toContain('&lt;script&gt;')
+    expect(rendered).toContain('<code>')
+  })
 })

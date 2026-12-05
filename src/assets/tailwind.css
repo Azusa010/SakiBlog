@@ -5,3 +5,21 @@
   --font-display: 'Cormorant Garamond', serif;
   --font-accent: 'EB Garamond', serif;
 }
+
+/*
+ * 模板里写的是 slate / blue / white 工具类(如 text-slate-400/80、bg-white/5)。
+ * 这里把用到的几个色键改指向 main.css 的 --t-* 变量:浅色主题只翻转变量,
+ * 带透明度的写法也会跟着变——Tailwind 对字面色值会直接内联,不改指向就翻不了。
+ * 深色主题下 --t-* 的取值与 Tailwind 默认值相同。
+ */
+@theme inline {
+  --color-slate-100: var(--t-strong);
+  --color-slate-200: var(--t-heading);
+  --color-slate-300: var(--t-heading-2);
+  --color-slate-400: var(--t-body);
+  --color-slate-500: var(--t-dim);
+  --color-blue-200: var(--t-blue-200);
+  --color-blue-300: var(--t-accent);
+  --color-blue-400: var(--t-blue-400);
+  --color-white: var(--t-white);
+}

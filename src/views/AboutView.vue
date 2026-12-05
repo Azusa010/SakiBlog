@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useTerminalStore } from '@/stores/terminal'
 import aboutBackdrop from '@/assets/about-backdrop.webp'
+import { vSplit } from '@/directives/split'
 
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
   gsap.registerPlugin(ScrollTrigger)
@@ -89,11 +90,11 @@ onBeforeUnmount(() => {
     <!-- Centered Postcard Letter Card -->
     <div class="about-card relative z-10 mx-auto max-w-[680px] px-6 py-20 md:py-28 text-center">
       <!-- Kicker -->
-      <p class="font-accent text-blue-400/50 mb-4 text-xs md:text-sm uppercase tracking-[0.25em] gs-reveal">
+      <p class="font-accent text-blue-400/70 mb-4 text-xs md:text-sm uppercase tracking-[0.25em] gs-reveal">
         Volume &amp; Letter · 关于与工坊
       </p>
 
-      <h1 class="font-display text-5xl md:text-7xl lg:text-8xl text-slate-200 mb-8 gs-reveal">
+      <h1 v-split class="font-display text-5xl md:text-7xl lg:text-8xl text-slate-200 mb-8">
         Who am I?
       </h1>
 
@@ -164,7 +165,7 @@ onBeforeUnmount(() => {
             class="relative"
           >
             <span
-              class="absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full bg-blue-400/50 border-2 border-slate-900"
+              class="absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full bg-blue-400/50 border-2 border-(--color-bg)"
               aria-hidden="true"
             ></span>
             <span class="font-mono text-xs text-blue-400/70 tracking-widest uppercase block mb-1">

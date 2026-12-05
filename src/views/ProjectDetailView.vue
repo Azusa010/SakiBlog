@@ -1,43 +1,138 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { CATEGORY_LABELS, type ProjectItem } from '@/data/projects'
-import { getProject, getProjectImage, getProjectNeighbors } from '@/lib/projects'
+import { getProject, getProjectImage, getProjectNeighbors, getScrubVideo } from '@/lib/projects'
 
 const route = useRoute()
 const project = computed<ProjectItem | undefined>(() => getProject(String(route.params.id)))
 const neighbors = computed(() => (project.value ? getProjectNeighbors(project.value) : { previous: null, next: null }))
 const image = computed(() => (project.value ? getProjectImage(project.value) : ''))
-const allowMotion = ref(
-  typeof window === 'undefined' ||
-    typeof window.matchMedia !== 'function' ||
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-)
+
+function reducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+/*
+ * 桌面端(精确指针 + 允许动效)把主图做成电影式 hero:视频通栏铺满首屏并被钉住,
+ * 滚轮就是播放头——滚到哪放到哪。手机与减少动效时保持原来的自动播放布局。
+ * 必须在首次渲染前定下来,否则 <video> 会先自动播放起来。
+ */
+const scrub =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: fine)').matches &&
+  !reducedMotion()
+
+const allowMotion = ref(!reducedMotion())
 let motionQuery: MediaQueryList | null = null
 
 function updateMotion(event: MediaQueryListEvent | MediaQueryList) {
   allowMotion.value = !event.matches
 }
 
+const heroEl = ref<HTMLElement | null>(null)
+const mediaEl = ref<HTMLElement | null>(null)
+const videoEl = ref<HTMLVideoElement | null>(null)
+
+/*
+ * 滚动即播放头:主图由 CSS sticky 钉住(见样式),这里只把钉住期间的滚动进度换成视频时间。
+ * 不引 GSAP——这个页面是全站最轻的,为一个滚动联动多下 43KB(gzip)的动画库不划算。
+ */
+function startScrub(video: HTMLVideoElement, hero: HTMLElement, media: HTMLElement): () => void {
+  const frame = 1 / 20
+  let target = 0
+  let current = 0
+  let rafId = 0
+  let lastTime = -1
+
+  const render = () => {
+    rafId = 0
+    // 阻尼追随,手感相当于 scrub 的平滑
+    current += (target - current) * 0.2
+    const duration = video.duration
+    if (duration && Number.isFinite(duration)) {
+      // 对齐到 20fps 的帧网格:同一帧不重复 seek(每次 seek 最多解码 12 帧)
+      const next = Math.min(Math.round((current * duration) / frame) * frame, Math.max(duration - frame, 0))
+      if (Math.abs(next - lastTime) >= frame - 1e-4) {
+        lastTime = next
+        video.currentTime = next
+      }
+    }
+    // 追上滚动位置就停:页面静止时没有任何开销
+    if (Math.abs(target - current) > 0.0005) rafId = requestAnimationFrame(render)
+  }
+  const measure = () => {
+    // 钉住期间可滚动的距离 = hero 高度 − 主图高度
+    const range = hero.offsetHeight - media.offsetHeight
+    target = range > 0 ? Math.min(Math.max((window.scrollY - hero.offsetTop) / range, 0), 1) : 0
+    rafId ||= requestAnimationFrame(render)
+  }
+
+  window.addEventListener('scroll', measure, { passive: true })
+  window.addEventListener('resize', measure)
+  measure()
+  return () => {
+    cancelAnimationFrame(rafId)
+    window.removeEventListener('scroll', measure)
+    window.removeEventListener('resize', measure)
+  }
+}
+
+let stopScrub: (() => void) | null = null
+
 onMounted(() => {
   if (typeof window.matchMedia !== 'function') return
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   updateMotion(motionQuery)
   motionQuery.addEventListener('change', updateMotion)
+
+  if (scrub && videoEl.value && heroEl.value && mediaEl.value) {
+    stopScrub = startScrub(videoEl.value, heroEl.value, mediaEl.value)
+  }
 })
 
 onBeforeUnmount(() => {
+  stopScrub?.()
   motionQuery?.removeEventListener('change', updateMotion)
 })
 </script>
 
 <template>
-  <article v-if="project" class="project-detail">
-    <header class="project-hero">
-      <RouterLink to="/projects" class="back-link">← 返回作品集</RouterLink>
+  <article v-if="project" class="project-detail" :class="{ 'is-scrub': scrub }">
+    <header ref="heroEl" class="project-hero">
       <div class="hero-copy">
+        <RouterLink to="/projects" class="back-link">← 返回作品集</RouterLink>
         <p class="project-subtitle">{{ project.subtitle }}</p>
-        <h1>{{ project.title }}</h1>
+        <!-- 标题与主图带共享元素名:从作品列表点进来时,缩略图飞成这张通栏主图 -->
+        <h1 :style="{ viewTransitionName: `project-title-${project.id}` }">{{ project.title }}</h1>
+      </div>
+
+      <div
+        ref="mediaEl"
+        class="project-media"
+        :style="{ viewTransitionName: `project-media-${project.id}` }"
+      >
+        <video
+          v-if="project.videoUrl"
+          ref="videoEl"
+          :src="scrub ? getScrubVideo(project.videoUrl) : project.videoUrl"
+          :poster="image"
+          :autoplay="allowMotion && !scrub"
+          loop
+          muted
+          playsinline
+          :preload="scrub ? 'auto' : 'metadata'"
+          aria-label="项目演示视频"
+        ></video>
+        <img v-else :src="image" :alt="`${project.title} 项目视觉`" />
+      </div>
+
+      <div class="project-brief">
         <p class="project-description">{{ project.description }}</p>
         <dl class="project-facts">
           <div><dt>类别</dt><dd>{{ CATEGORY_LABELS[project.category] }}</dd></div>
@@ -53,20 +148,6 @@ onBeforeUnmount(() => {
           </a>
           <RouterLink v-if="project.articleUrl" :to="project.articleUrl">阅读相关文章</RouterLink>
         </div>
-      </div>
-      <div class="project-media">
-        <video
-          v-if="project.videoUrl"
-          :src="project.videoUrl"
-          :poster="image"
-          :autoplay="allowMotion"
-          loop
-          muted
-          playsinline
-          preload="metadata"
-          aria-label="项目演示视频"
-        ></video>
-        <img v-else :src="image" :alt="`${project.title} 项目视觉`" />
       </div>
     </header>
 
@@ -122,13 +203,45 @@ onBeforeUnmount(() => {
 .project-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: clamp(2rem, 6vw, 6rem);
-  align-items: center;
+  grid-template-rows: auto 1fr;
+  gap: 0 clamp(2rem, 6vw, 6rem);
+  align-items: start;
+}
+
+.hero-copy {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+}
+
+.project-brief {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+}
+
+.project-media {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  position: relative;
+  align-self: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-secondary);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+
+.project-media :is(video, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .back-link {
-  grid-column: 1 / -1;
   width: fit-content;
+  margin-bottom: 2rem;
   color: var(--color-text-muted);
   font-size: 0.875rem;
 }
@@ -151,6 +264,7 @@ h1 {
 
 .project-description {
   max-width: 34rem;
+  margin-top: 2.5rem;
   color: var(--color-text-muted);
 }
 
@@ -209,19 +323,108 @@ h1 {
   color: var(--color-text);
 }
 
-.project-media {
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-secondary);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+/* ---------- 电影式 hero(桌面端) ----------
+   主图通栏铺满首屏,用 sticky 钉住;标题块叠在它上面、随滚动上移,
+   它比首屏高出的那 90svh 就是钉住期间的滚动距离(脚本据此换算视频进度)。
+   简介跟在后面,落在正常的页面底色上。压在视频上的文字固定为亮色。 */
+.project-detail.is-scrub {
+  width: 100%;
+  padding-top: 0;
 }
 
-.project-media :is(video, img) {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.is-scrub .project-hero {
+  display: flex;
+  flex-direction: column;
+}
+
+.is-scrub .project-media {
+  position: sticky;
+  top: 0;
+  order: -1;
+  width: 100vw;
+  height: 100svh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.is-scrub .project-media::after {
+  content: 'SCROLL TO PLAY · 滚动播放';
+  position: absolute;
+  right: max(1rem, 6vw);
+  bottom: 2.5rem;
+  color: rgba(226, 232, 240, 0.7);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.28em;
+  pointer-events: none;
+}
+
+/* 一开始滚就淡出(不支持滚动时间线的浏览器里一直显示) */
+@supports (animation-timeline: scroll()) {
+  .is-scrub .project-media::after {
+    animation: hint-fade linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 160px;
+  }
+}
+
+@keyframes hint-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.is-scrub .hero-copy {
+  position: relative;
+  z-index: 1;
+  /* 网格里的 align-self: end 到了纵向 flex 里会变成"靠右 + 收缩",必须拉满 */
+  align-self: stretch;
+  margin-top: -100svh;
+  min-height: 190svh;
+  padding: 30svh max(1rem, 6vw) var(--space-xl);
+  background: linear-gradient(
+    to top,
+    transparent 0%,
+    transparent 38%,
+    rgba(3, 7, 13, 0.5) 68%,
+    rgba(3, 7, 13, 0.58) 100%
+  );
+}
+
+.is-scrub .back-link {
+  margin-bottom: 1.25rem;
+  color: #cbd5e1;
+}
+
+.is-scrub h1 {
+  color: #f8fafc;
+  font-size: clamp(3.5rem, 10vw, 10rem);
+  text-shadow: 0 2px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* 简介是一张从画面下方升上来、盖在影片上的卡片:文字不直接压在画面上 */
+.is-scrub .project-brief {
+  position: relative;
+  z-index: 1;
+  width: min(100% - 2rem, var(--content-wide));
+  margin: var(--space-2xl) auto 0;
+  padding: var(--space-2xl) max(1rem, 6vw);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.35);
+}
+
+.is-scrub :is(.project-story, .project-stack, .project-neighbors) {
+  width: min(100% - 2rem, var(--content-wide));
+  margin-inline: auto;
+  padding-inline: max(1rem, 6vw);
+  box-sizing: content-box;
+}
+
+.is-scrub .project-neighbors {
+  margin-top: var(--space-2xl);
 }
 
 .project-story {
@@ -328,17 +531,27 @@ h1 {
     padding-top: 7rem;
   }
 
-  .project-hero,
-  .project-story {
+  .project-hero {
     grid-template-columns: 1fr;
   }
 
   .project-media {
     order: -1;
+    grid-column: 1;
+    grid-row: 1;
     aspect-ratio: 16 / 10;
   }
 
+  .hero-copy {
+    grid-row: 2;
+  }
+
+  .project-brief {
+    grid-row: 3;
+  }
+
   .project-story {
+    grid-template-columns: 1fr;
     gap: 1rem;
   }
 

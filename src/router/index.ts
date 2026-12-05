@@ -1,4 +1,4 @@
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
@@ -139,7 +139,7 @@ router.beforeEach(async (to) => {
 })
 
 // ---------- 路由过渡编排(项目定位:前端设计展示) ----------
-// - 进入文章详情:共享元素形变(卡片标题飞成详情页标题,View Transitions API)
+// - 进入文章/作品详情:共享元素形变(列表或首页索引里的标题、作品图片飞成详情页的标题与主图)
 // - 其余导航:新视图从右向左擦入(纸飞机的航线飞行由 PlaneSprite 完成)
 // 不支持 VT 或 prefers-reduced-motion 时全部退化为普通导航。
 
@@ -157,11 +157,67 @@ function supportsViewTransition(): boolean {
   return !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 }
 
+/** 目标页上的共享元素(渲染出来才有名字):等它出现再拍新快照,否则飞到一半就没了 */
+function sharedTarget(path: string): string | null {
+  if (/^\/posts\/\d+$/.test(path)) return 'h1.post-title'
+  if (/^\/projects\/[^/]+$/.test(path)) return '.project-media'
+  return null
+}
+
+/*
+ * 只能用定时器轮询,不能用 requestAnimationFrame:View Transition 的回调执行期间浏览器不出帧,
+ * rAF 永远不会被调用,回调会一直挂到浏览器 4 秒超时把它中止。
+ */
+function waitForElement(selector: string | null, timeout = 700): Promise<void> {
+  if (!selector || document.querySelector(selector)) return Promise.resolve()
+  return new Promise((resolve) => {
+    const start = performance.now()
+    const timer = window.setInterval(() => {
+      if (document.querySelector(selector) || performance.now() - start > timeout) {
+        window.clearInterval(timer)
+        resolve()
+      }
+    }, 30)
+  })
+}
+
+/**
+ * View Transition 导航进行中。App.vue 据此让路由切换不做 CSS 等待:
+ * 原有的"先退场再入场"过渡靠出帧推进,同样会在过渡回调里卡住,新页面就进不了快照。
+ */
+export const vtNavigating = ref(false)
+
 const originalPush = router.push.bind(router)
 let vtBusy = false
 
+async function transitionTo(to: Parameters<typeof originalPush>[0], shared: boolean): Promise<void> {
+  vtNavigating.value = true
+  // 标记在 <html> 上,便于调试与端到端测试观察
+  document.documentElement.classList.add('vt-nav')
+  try {
+    const transition = (document as VTDocument).startViewTransition!(async () => {
+      await originalPush(to)
+      await nextTick()
+      await waitForElement(sharedTarget(router.currentRoute.value.path))
+    })
+    if (!shared) {
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            { clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'] },
+            { duration: 450, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
+          )
+        })
+        .catch(() => {})
+    }
+    await transition.finished.catch(() => {})
+  } finally {
+    vtNavigating.value = false
+    document.documentElement.classList.remove('vt-nav')
+  }
+}
+
 router.push = async function pushWithTransition(to) {
-  const doc = document as VTDocument
   if (vtBusy || !supportsViewTransition()) {
     return originalPush(to)
   }
@@ -172,31 +228,19 @@ router.push = async function pushWithTransition(to) {
     return originalPush(to)
   }
 
-  // 共享元素形变:新旧页面都渲染 `post-title-{id}`,浏览器自动完成飞入/飞出
-  if (/^\/posts\/\d+$/.test(target.path)) {
-    await doc.startViewTransition(async () => {
-      await originalPush(to)
-      await nextTick()
-    }).finished.catch(() => {})
+  if (sharedTarget(target.path)) {
+    // 共享元素形变:新旧页面都渲染同名元素,浏览器自动完成飞入/飞出
+    await transitionTo(to, true)
     return
   }
 
   // 其余导航:擦入过渡
   vtBusy = true
-  const transition = doc.startViewTransition(async () => {
-    await originalPush(to)
-    await nextTick()
-  })
-  transition.ready
-    .then(() => {
-      document.documentElement.animate(
-        { clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'] },
-        { duration: 450, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
-      )
-    })
-    .catch(() => {})
-  await transition.finished.catch(() => {})
-  vtBusy = false
+  try {
+    await transitionTo(to, false)
+  } finally {
+    vtBusy = false
+  }
 } as typeof router.push
 
 export default router

@@ -79,34 +79,13 @@ const currentContext = computed(() => {
 })
 
 // --- Audio Visualizer Setup ---
-let audioCtx: AudioContext | null = null
-let analyser: AnalyserNode | null = null
+// AnalyserNode 归 audio store 所有(它同时驱动全站的音乐律动),这里只负责把它画出来
 let dataArray: Uint8Array<ArrayBuffer> | null = null
-
-function initAudio() {
-  if (audioCtx) return
-  audioCtx = new window.AudioContext()
-  analyser = audioCtx.createAnalyser()
-  analyser.fftSize = 64 
-  
-  if (!audioRef.value) return
-  const source = audioCtx.createMediaElementSource(audioRef.value)
-  source.connect(analyser)
-  analyser.connect(audioCtx.destination)
-  
-  dataArray = new Uint8Array(analyser!.frequencyBinCount)
-}
 
 function toggleMusic(e: Event) {
   e.preventDefault()
   if (dragMoved) return
   if (crtState.value !== 'on') return
-  if (!audioCtx) initAudio()
-  
-  if (audioCtx?.state === 'suspended') {
-    audioCtx.resume()
-  }
-
   audioStore.toggle()
 }
 
@@ -198,11 +177,24 @@ function handleMouseMove() {
 }
 
 // --- Rendering Logic (32x32 Hi-Res) ---
-const palette: Record<string, string | null> = {
-  '0': null, 
-  '1': '#e2e8f0', '2': '#05080f', '3': '#d4a373', '4': '#cbd5e1',
-  '5': '#94a3b8', '6': '#4c566a', '7': '#1e293b',
-  'C': '#7dd3fc', 'L': '#86efac', 'E': '#f87171'
+// 蓝调配色,与站点强调色一致。浅色主题下机身换成墨色:白色机身在纸面背景上看不出来。
+const palettes: Record<'dark' | 'light', Record<string, string | null>> = {
+  dark: {
+    '0': null,
+    '1': '#e2e8f0', '2': '#05080f', '3': '#93c5fd', '4': '#cbd5e1',
+    '5': '#94a3b8', '6': '#4c566a', '7': '#1e293b',
+    'C': '#7dd3fc', 'L': '#86efac', 'E': '#f87171',
+  },
+  light: {
+    '0': null,
+    '1': '#1e293b', '2': '#0b1220', '3': '#93c5fd', '4': '#334155',
+    '5': '#475569', '6': '#64748b', '7': '#334155',
+    'C': '#7dd3fc', 'L': '#86efac', 'E': '#f87171',
+  },
+}
+
+function getPalette(): Record<string, string | null> {
+  return palettes[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark']
 }
 
 const termBaseTemplate = [
@@ -301,8 +293,10 @@ function getMatrixScreen() {
 }
 
 function getEQScreen() {
-  if (!analyser || !dataArray) return screens['cursor']
-  analyser!.getByteFrequencyData(dataArray)
+  const analyser = audioStore.getAnalyser()
+  if (!analyser) return screens['cursor']
+  dataArray ??= new Uint8Array(analyser.frequencyBinCount)
+  analyser.getByteFrequencyData(dataArray)
   
   const eqScreen: string[] = []
   for (let r = 0; r < 10; r++) {
@@ -326,6 +320,7 @@ function drawFrame() {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.clearRect(0, 0, 128, 128)
+  const palette = getPalette()
   
   let activeScreen = currentContext.value
   let forceGreen = false
@@ -383,15 +378,17 @@ function drawFrame() {
 
   canvas.style.transform = ``
 
-  let glowColor = 'rgba(212, 163, 115, 0.4)'
+  // 播放时辉光随低频呼吸(store 逐帧更新的 beat)
+  const beat = audioStore.isPlaying ? audioStore.beat : 0
+  let glowColor = 'rgba(147, 197, 253, 0.4)'
   if (currentContext.value === 'code') glowColor = 'rgba(125, 211, 252, 0.5)'
   if (currentContext.value === 'life') glowColor = 'rgba(134, 239, 172, 0.5)'
   if (currentContext.value === 'error') glowColor = 'rgba(248, 113, 113, 0.5)'
   if (forceGreen) glowColor = 'rgba(134, 239, 172, 0.6)'
-  if (audioStore.isPlaying) glowColor = 'rgba(212, 163, 115, 0.7)'
+  if (audioStore.isPlaying) glowColor = `rgba(147, 197, 253, ${(0.25 + beat * 0.6).toFixed(2)})`
   
   if (isHovered.value || isTyping.value || audioStore.isPlaying || terminal.isOpen) {
-    canvas.style.filter = `drop-shadow(0 20px 30px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 25px ${glowColor})`
+    canvas.style.filter = `drop-shadow(0 20px 30px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 ${Math.round(18 + beat * 26)}px ${glowColor})`
   } else {
     canvas.style.filter = `drop-shadow(0 15px 25px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px ${glowColor.replace(/0\.[4567]\)$/, '0.1)')})`
   }
@@ -432,10 +429,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', updateScroll)
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('mousemove', handleMouseMove)
-  
-  if (audioCtx && audioCtx.state !== 'closed') {
-    audioCtx.close()
-  }
 })
 </script>
 
@@ -443,7 +436,7 @@ onBeforeUnmount(() => {
   <Transition name="fade-slide" appear>
     <div 
       class="zen-mascot-wrapper" 
-      :class="{ 'is-dragging': isDragging }"
+      :class="{ 'is-dragging': isDragging, 'is-home': route.path === '/' }"
       :style="pos.x !== -1 ? { left: pos.x + 'px', top: pos.y + 'px', right: 'auto', bottom: 'auto' } : {}"
       @mousedown.left="onDragStart"
       @click="toggleMusic"
@@ -467,12 +460,16 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/*
+ * 停在左下角。原先在右下角,和全景舞台的铭牌(FullscreenScenicStage)挤在同一个位置互相遮挡。
+ * 首页相反:文案在左栏、图在右栏,左下角会压住 "EXPLORE NOTES",所以首页回到右下角。
+ */
 .zen-mascot-wrapper {
   position: fixed;
-  bottom: 2.5rem;
-  right: 2.5rem;
-  width: 120px;
-  height: 120px;
+  bottom: 2rem;
+  left: 2rem;
+  width: 104px;
+  height: 104px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -481,14 +478,19 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 
+.zen-mascot-wrapper.is-home {
+  left: auto;
+  right: 2rem;
+}
+
 .zen-mascot-wrapper.is-dragging {
   cursor: grabbing;
 }
 
 canvas.pixel-mascot {
   image-rendering: pixelated;
-  width: 96px;
-  height: 96px;
+  width: 80px;
+  height: 80px;
   transition: filter 0.4s ease, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   animation: float 4s ease-in-out infinite;
 }
@@ -521,6 +523,13 @@ canvas.pixel-mascot {
   font-family: monospace;
 }
 
+/* 贴右边缘时气泡改为右对齐,否则会伸出视口 */
+.zen-mascot-wrapper.is-home .cmd-palette {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 /* Visibility Transitions */
 .fade-slide-enter-active,
 .fade-slide-leave-active {
@@ -531,5 +540,34 @@ canvas.pixel-mascot {
 .fade-slide-leave-to {
   opacity: 0;
   transform: translateY(30px) scale(0.8);
+}
+
+/* 手机:缩小并贴近左下角;静止时半透明,不挡正文(碰一下才变实) */
+@media (max-width: 767px) {
+  .zen-mascot-wrapper {
+    left: 1rem;
+    bottom: 1.25rem;
+    width: 84px;
+    height: 84px;
+    opacity: 0.55;
+    transition: opacity 0.3s ease;
+  }
+
+  .zen-mascot-wrapper:is(:hover, :active) {
+    opacity: 1;
+  }
+
+  .zen-mascot-wrapper.is-home {
+    right: 1rem;
+  }
+
+  canvas.pixel-mascot {
+    width: 64px;
+    height: 64px;
+  }
+
+  .cmd-palette {
+    display: none;
+  }
 }
 </style>

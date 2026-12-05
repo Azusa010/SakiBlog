@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { fetchPosts, type PostSummary } from '@/api/posts'
+import { vSplit } from '@/directives/split'
 
 defineOptions({
   name: 'PostsView',
@@ -94,10 +95,10 @@ onBeforeUnmount(() => {
     <div class="pt-20 md:pt-32 px-6 md:px-16 max-w-[1200px] mx-auto pb-32">
       <!-- Header -->
       <header class="mb-16 md:mb-24 gs-reveal">
-        <p class="font-accent text-blue-400/50 mb-4 text-sm uppercase tracking-widest">
+        <p class="font-accent text-blue-400/70 mb-4 text-sm uppercase tracking-widest">
           Archive · 全部卷轴
         </p>
-        <h1 class="font-display text-5xl md:text-7xl lg:text-8xl text-slate-200">
+        <h1 v-split class="font-display text-5xl md:text-7xl lg:text-8xl text-slate-200">
           The Scroll.
         </h1>
         <p class="text-slate-400 text-base md:text-lg max-w-xl mt-4 leading-relaxed font-sans">
@@ -162,10 +163,11 @@ onBeforeUnmount(() => {
 
             <!-- Right: Title, Summary, Tags -->
             <div class="blog-body min-w-0">
-              <h2 class="font-display text-3xl md:text-5xl text-slate-200 mb-4 blog-title leading-snug">
+              <h2 class="blog-title font-display text-3xl md:text-5xl text-slate-200 mb-4 leading-snug">
                 <RouterLink
                   :to="`/posts/${post.id}`"
                   class="block focus:outline-none"
+                  :style="{ viewTransitionName: `post-title-${post.id}` }"
                   @click.stop
                 >
                   {{ post.title }}
@@ -185,9 +187,10 @@ onBeforeUnmount(() => {
                   #{{ tag.name }}
                 </span>
 
+                <!-- 跟在标签后面,不顶到行的最右边:右下角是全景铭牌(FullscreenScenicStage)的位置,顶过去两行字会叠在一起 -->
                 <RouterLink
                   :to="`/posts/${post.id}`"
-                  class="font-accent text-xs uppercase tracking-widest text-slate-500 group-hover:text-blue-300 transition-colors ml-auto flex items-center gap-2"
+                  class="font-accent text-xs uppercase tracking-widest text-slate-500 group-hover:text-blue-300 transition-colors flex items-center gap-2"
                   @click.stop
                 >
                   <span>Read Note</span>
