@@ -12,6 +12,8 @@ import {
 import { useTerminalStore } from '@/stores/terminal'
 import { useAudioStore } from '@/stores/audio'
 import { useScenicStore } from '@/stores/scenic'
+import { useWorldStore } from '@/stores/world'
+import { soundscape } from '@/lib/soundscape'
 import { currentTheme, saveTheme, type Theme } from '@/theme'
 import { PROJECTS_DATA } from '@/data/projects'
 import { extractTerms, mergeSearchHits } from '@/lib/ask'
@@ -38,11 +40,50 @@ interface OutputBlock {
 const terminal = useTerminalStore()
 const audioStore = useAudioStore()
 const scenic = useScenicStore()
+const world = useWorldStore()
 const router = useRouter()
 
 const inputQuery = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
 const logContainerEl = ref<HTMLElement | null>(null)
+const displayMode = ref<'paper' | 'crt'>('paper')
+const isExpanded = ref(false)
+
+function toggleDisplayMode() {
+  displayMode.value = displayMode.value === 'paper' ? 'crt' : 'paper'
+  soundscape.playPageTurn()
+}
+
+function toggleExpanded() {
+  isExpanded.value = !isExpanded.value
+  soundscape.playShutterSlide()
+}
+
+function toggleRainSwitch() {
+  soundscape.playKeyClick()
+  world.setRain()
+}
+
+function toggleNightSwitch() {
+  soundscape.playKeyClick()
+  world.setTimeMode(world.effectiveTime === 'night' ? 'day' : 'night')
+}
+
+function toggleSoundSwitch() {
+  const next = soundscape.toggle()
+  world.setSoundscapeEnabled(next)
+  if (next) soundscape.playChime()
+}
+
+function toggleZeroGSwitch() {
+  soundscape.playKeyClick()
+  world.setGravity(world.isZeroGravity ? 1 : 0)
+}
+
+function toggleInspectSwitch() {
+  soundscape.playKeyClick()
+  world.setInspect()
+}
 
 let nextBlockId = 1
 const blocks = ref<OutputBlock[]>([])
@@ -71,6 +112,23 @@ const COMMANDS = [
   'clear',
   'music',
   'scene',
+  'rain',
+  'night',
+  'dawn',
+  'day',
+  'golden',
+  'time',
+  'wind',
+  'gravity',
+  'inspect',
+  'xray',
+  'aboutme',
+  'hr',
+  'recruiter',
+  'sound',
+  'lantern',
+  'style',
+  'reset',
   'exit',
 ]
 
@@ -208,6 +266,18 @@ async function handleCommand(raw: string, remember = true) {
           '  ask <问题>          自然语言提问:站内写明的直接回答,其余去笔记里找 (例: ask 如何学习 agent)',
           '  clear               清空屏幕并重置回初始视窗',
           '  exit / quit         退出终端控制台 (快捷键: ESC)',
+          '',
+          'WORLD PHYSICS: (改写花园物理世界)',
+          '  rain [on|off]       开启/停止全屏雨滴与玻璃水珠',
+          '  night / dawn / day / golden  实时改写昼夜天色与萤火虫 (time auto 恢复现实时间)',
+          '  wind <0-10>         调节风力(影响雨丝、花瓣、纸鸢与风声)',
+          '  gravity <0|1>       0 = 开启失重漂浮物理, 1 = 恢复重力',
+          '  xray                切换光学透视镜 (或在首页按住 Shift 检视建筑轮廓)',
+          '  aboutme / hr        打开 ABOUT ME 个人档案（同步 GitHub 真实经历与开源贡献）',
+          '  sound [on|off]      开启/关闭 5 幕程序化空间声场与拟音',
+          '  lantern <寄语>      向水庭院放一盏发光纸灯留言',
+          '  style [paper|crt]   切换控制台介质: 米黄电报纸带 (paper) ⇄ 琥珀磷光屏 (crt)',
+          '  reset               恢复全部天色与物理参数至默认状态',
         ],
       })
       break
@@ -287,11 +357,11 @@ async function handleCommand(raw: string, remember = true) {
         tag: '[skills]',
         tagType: 'system',
         lines: [
-          'CORE TECHNICAL MATRIX (核心技术矩阵):',
-          '  [FRONTEND]   Vue 3, TypeScript, Three.js (WebGL), Vite, CSS Architecture',
-          '  [BACKEND]    Python 3.13, FastAPI, SQLAlchemy 2.0, MySQL 8.4 (utf8mb4)',
-          '  [QUALITY]    Vitest, Playwright E2E, oxlint, ESLint 9, CI Workflows',
-          '  [DESIGN]     Awwwards Visual Craft, Morandi/Nord Colorways, Frosted Glass UI',
+          'CORE TECHNICAL MATRIX (基于 GitHub @Azusa010):',
+          '  [LANGUAGES]  Python, TypeScript, JavaScript, Rust, Vue 3, Electron',
+          '  [AI & DATA]  Local-first Agent Runtime, RAG, Memory & Eval (GAIA / tau-bench)',
+          '  [BACKEND]    Rust (Tokio / Axum), Python (FastAPI / SQLAlchemy), MySQL',
+          '  [QUALITY]    pnpm verify Monorepo · Vitest · Pytest · ESLint · Ruff',
         ],
       })
       break
@@ -303,10 +373,10 @@ async function handleCommand(raw: string, remember = true) {
         tagType: 'info',
         lines: [
           'CONNECT CHANNELS (联络渠道):',
-          '  GitHub:    https://github.com/Azusa010/SakiBlog',
-          '  Portfolio: /projects',
-          '  Blog:      /posts',
-          '  Location:  中国 · 在文字与山峦间安放代码',
+          '  GitHub:    https://github.com/Azusa010',
+          '  Email:     m3171470760@gmail.com',
+          '  Blog:      https://saki-blog.vercel.app/',
+          '  Status:    开放 AI Agent / 开发者工具方向的实习与合作机会',
         ],
       })
       break
@@ -385,10 +455,10 @@ async function handleCommand(raw: string, remember = true) {
           tagType: 'system',
           lines: [
             '==================================================',
-            'PROFILE: Saki (开发者 / 全栈工程师 / 界面工匠)',
-            'STACK: Vue 3 · TypeScript · FastAPI · SQLAlchemy · MySQL 8.4',
-            'CREATIVE: Three.js · CSS Scroll-driven · View Transitions',
-            'PHILOSOPHY: 在代码中寻求秩序，在文字里安放诗意。',
+            'PROFILE: Azusa010 (在校学生 · AI Agent & Fullstack Developer)',
+            'FOCUS:   saki-bot (本地 Agent 运行时) · GeminiLink (Rust 桥接器)',
+            'STACK:   Python · TypeScript · Rust · Vue 3 · Electron · FastAPI',
+            'EMAIL:   m3171470760@gmail.com · GitHub: github.com/Azusa010',
             '==================================================',
           ],
         })
@@ -634,6 +704,215 @@ async function handleCommand(raw: string, remember = true) {
       await answer(argStr)
       break
 
+    case 'rain': {
+      const sub = args[0]?.toLowerCase()
+      const next = sub === 'on' ? true : sub === 'off' ? false : !world.isRaining
+      world.setRain(next)
+      addBlock({
+        type: 'success',
+        tag: '[weather]',
+        tagType: 'success',
+        text: next ? '🌧️ 温室玻璃开始落雨——风声与细雨已入场。' : '🌤️ 雨停了，玻璃上的水痕慢慢散去。',
+      })
+      break
+    }
+
+    case 'night':
+    case 'dawn':
+    case 'day':
+    case 'golden': {
+      world.setTimeMode(command)
+      const labels: Record<string, string> = {
+        dawn: '🌅 晨雾微曦 (Dawn) 已降临。',
+        day: '☀️ 日光天幕 (Day) 已恢复。',
+        golden: '🌇 黄昏琥珀光 (Golden Hour) 洒满花园。',
+        night: '🌙 夜幕低垂 (Night)——萤火虫已在林间点亮。',
+      }
+      addBlock({
+        type: 'success',
+        tag: '[sky]',
+        tagType: 'success',
+        text: labels[command] ?? `天色已切换为 ${command}`,
+      })
+      break
+    }
+
+    case 'time': {
+      const mode = args[0]?.toLowerCase()
+      if (mode === 'auto' || mode === 'dawn' || mode === 'day' || mode === 'golden' || mode === 'night') {
+        world.setTimeMode(mode)
+        addBlock({
+          type: 'success',
+          tag: '[time]',
+          tagType: 'success',
+          text: `时钟模式已设为: ${mode} (当前天色: ${world.effectiveTime})`,
+        })
+      } else {
+        addBlock({
+          type: 'output',
+          tag: '[time]',
+          tagType: 'info',
+          text: `当前模式: ${world.timeMode} · 生效天色: ${world.effectiveTime}。用法: time <auto|dawn|day|golden|night>`,
+        })
+      }
+      break
+    }
+
+    case 'wind': {
+      const val = Number(args[0])
+      if (!Number.isFinite(val)) {
+        addBlock({
+          type: 'output',
+          tag: '[wind]',
+          tagType: 'info',
+          text: `当前风速: ${world.wind} / 10。用法: wind <0-10> (例: wind 8)`,
+        })
+      } else {
+        world.setWind(val)
+        addBlock({
+          type: 'success',
+          tag: '[wind]',
+          tagType: 'success',
+          text: `🍃 风力已调至 ${world.wind} / 10 —— 花瓣、雨丝与纸鸢正随之起舞。`,
+        })
+      }
+      break
+    }
+
+    case 'gravity': {
+      const rawG = args[0]
+      const g = rawG === undefined ? (world.isZeroGravity ? 1 : 0) : Number(rawG)
+      if (!Number.isFinite(g)) {
+        addBlock({
+          type: 'error',
+          tag: '[gravity]',
+          tagType: 'error',
+          text: '用法: gravity <0 | 1>',
+        })
+      } else {
+        world.setGravity(g)
+        addBlock({
+          type: 'success',
+          tag: '[gravity]',
+          tagType: 'success',
+          text:
+            world.gravity === 0
+              ? '🪐 失重模式已启动 (0G)——关闭终端，用鼠标轻轻拨动漂浮的页面吧。'
+              : '🌍 地球重力已恢复 (1G)。',
+        })
+      }
+      break
+    }
+
+    case 'inspect': {
+      const sub = args[0]?.toLowerCase()
+      const next = sub === 'on' ? true : sub === 'off' ? false : !world.inspectMode
+      world.setInspect(next)
+      addBlock({
+        type: 'success',
+        tag: '[inspect]',
+        tagType: 'success',
+        text: next ? '📐 建筑透视状态已切换。' : '📐 建筑透视状态已关闭。',
+      })
+      break
+    }
+
+    case 'xray': {
+      const sub = args[0]?.toLowerCase()
+      const next = sub === 'on' ? true : sub === 'off' ? false : !world.xrayLensActive
+      world.setXrayLens(next)
+      addBlock({
+        type: 'success',
+        tag: '[lens]',
+        tagType: 'success',
+        text: next ? '🔍 光学透视镜已锁定开启（移动鼠标即可透视建筑轮廓）。' : '🔍 光学透视镜已关闭。',
+      })
+      break
+    }
+
+    case 'aboutme':
+    case 'hr':
+    case 'recruiter': {
+      world.openRecruiter()
+      terminal.close()
+      break
+    }
+
+    case 'sound': {
+      const sub = args[0]?.toLowerCase()
+      const next =
+        sub === 'on'
+          ? soundscape.enable()
+          : sub === 'off'
+            ? (soundscape.disable(), false)
+            : soundscape.toggle()
+      world.setSoundscapeEnabled(next)
+      if (next) soundscape.playChime()
+      addBlock({
+        type: 'success',
+        tag: '[sound]',
+        tagType: 'success',
+        text: next ? '🎧 5 幕程序化空间声场已开启。' : '🔇 空间声场已静音。',
+      })
+      break
+    }
+
+    case 'lantern': {
+      if (!argStr) {
+        addBlock({
+          type: 'output',
+          tag: '[lantern]',
+          tagType: 'info',
+          text: `当前水庭院共漂浮着 ${world.lanterns.length} 盏水灯。用法: lantern <一句留言>`,
+        })
+      } else {
+        const added = world.addLantern(argStr, undefined, undefined, '终端旅人')
+        if (added) {
+          soundscape.playChime()
+          addBlock({
+            type: 'success',
+            tag: '[lantern]',
+            tagType: 'success',
+            text: `🏮 水灯已放入水庭院：「${added.message}」(回到首页 Scene 4 即可看见它发光漂浮)`,
+          })
+        }
+      }
+      break
+    }
+
+    case 'style': {
+      const sub = args[0]?.toLowerCase()
+      if (sub === 'paper' || sub === 'tape') {
+        displayMode.value = 'paper'
+      } else if (sub === 'crt' || sub === 'amber' || sub === 'phosphor') {
+        displayMode.value = 'crt'
+      } else {
+        displayMode.value = displayMode.value === 'paper' ? 'crt' : 'paper'
+      }
+      soundscape.playPageTurn()
+      addBlock({
+        type: 'success',
+        tag: '[style]',
+        tagType: 'success',
+        text:
+          displayMode.value === 'paper'
+            ? '📜 已切换为「米黄穿孔电报纸带 (Paper Tape)」介质。'
+            : '📟 已切换为「深苔琥珀磷光屏 (Amber CRT)」介质。',
+      })
+      break
+    }
+
+    case 'reset': {
+      world.resetWorld()
+      addBlock({
+        type: 'success',
+        tag: '[world]',
+        tagType: 'success',
+        text: '✨ 已恢复全部物理规则、天气与天色至默认状态。',
+      })
+      break
+    }
+
     default:
       addBlock({
         type: 'error',
@@ -653,6 +932,9 @@ function submitCurrentInput() {
 }
 
 function onKeyDown(e: KeyboardEvent) {
+  if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') {
+    soundscape.playKeyClick()
+  }
   if (e.key === 'ArrowUp') {
     e.preventDefault()
     if (history.value.length === 0) return
@@ -759,48 +1041,106 @@ onBeforeUnmount(() => {
       v-if="terminal.isOpen"
       class="terminal-backdrop"
       role="dialog"
-      aria-modal="true"
-      aria-label="禅意交互终端"
-      @click.self="terminal.close()"
+      aria-modal="false"
+      aria-label="植物园黄铜电传控制台"
     >
-      <div class="terminal-chassis">
-        <!-- 终端顶栏 -->
+      <div
+        class="terminal-chassis"
+        :class="{ 'is-expanded': isExpanded }"
+        :data-surface="displayMode"
+      >
+        <!-- 黄铜仪表顶栏 (告别 macOS 红黄绿三点：铭牌 + 实体世界物理拨片 + 介质/高度切换) -->
         <header class="terminal-bar">
-          <div class="traffic-lights" aria-hidden="true">
-            <button
-              type="button"
-              class="light red"
-              title="关闭终端 (ESC)"
-              aria-label="关闭终端"
-              @click="terminal.close()"
-            ></button>
-            <button
-              type="button"
-              class="light yellow"
-              title="清空控制台 (clear)"
-              aria-label="清空控制台"
-              @click="handleCommand('clear')"
-            ></button>
-            <button
-              type="button"
-              class="light green"
-              title="帮助指引 (help)"
-              aria-label="帮助指引"
-              @click="handleCommand('help')"
-            ></button>
-            <span class="terminal-title">~/peaceful-mind — guest@zen-terminal</span>
+          <div class="instrument-brand">
+            <span class="brass-rivet" aria-hidden="true" />
+            <span class="instrument-plate">SAKI TELETYPE · NO. 04</span>
+            <span class="instrument-telemetry">
+              {{ world.effectiveTime.toUpperCase() }} · W{{ world.wind }} · {{ world.gravity }}G
+            </span>
           </div>
 
-          <div class="terminal-meta-group">
-            <span class="window-status">[MODE: TRANQUIL]</span>
-            <span class="terminal-hint">ESC</span>
+          <!-- 实体物理世界拨片开关 (点按即实时改写上方花园) -->
+          <div class="brass-switches" role="group" aria-label="物理世界拨片">
+            <button
+              type="button"
+              class="brass-switch"
+              :class="{ 'is-on': world.isRaining }"
+              title="切换全屏细雨 (rain)"
+              @click="toggleRainSwitch"
+            >
+              <span class="switch-led" aria-hidden="true" />雨
+            </button>
+            <button
+              type="button"
+              class="brass-switch"
+              :class="{ 'is-on': world.effectiveTime === 'night' }"
+              title="切换昼夜与萤火虫 (night/day)"
+              @click="toggleNightSwitch"
+            >
+              <span class="switch-led" aria-hidden="true" />夜
+            </button>
+            <button
+              type="button"
+              class="brass-switch"
+              :class="{ 'is-on': world.soundscapeEnabled }"
+              title="切换空间声场 (sound)"
+              @click="toggleSoundSwitch"
+            >
+              <span class="switch-led" aria-hidden="true" />声
+            </button>
+            <button
+              type="button"
+              class="brass-switch"
+              :class="{ 'is-on': world.isZeroGravity }"
+              title="切换失重漂浮物理 (gravity 0)"
+              @click="toggleZeroGSwitch"
+            >
+              <span class="switch-led" aria-hidden="true" />0G
+            </button>
+            <button
+              type="button"
+              class="brass-switch"
+              :class="{ 'is-on': world.inspectMode }"
+              title="切换建筑蓝图网格 (inspect)"
+              @click="toggleInspectSwitch"
+            >
+              <span class="switch-led" aria-hidden="true" />蓝图
+            </button>
+          </div>
+
+          <div class="instrument-controls">
+            <button
+              type="button"
+              class="bezel-btn"
+              title="切换显示介质：米黄穿孔纸带 ⇄ 琥珀磷光屏 (style)"
+              @click="toggleDisplayMode"
+            >
+              {{ displayMode === 'paper' ? '📟 琥珀屏' : '📜 纸带' }}
+            </button>
+            <button
+              type="button"
+              class="bezel-btn"
+              :title="isExpanded ? '收回到贴底观测条' : '展开完整工作台'"
+              @click="toggleExpanded"
+            >
+              {{ isExpanded ? '贴底 ⌄' : '展开 ⌃' }}
+            </button>
+            <button
+              type="button"
+              class="bezel-btn bezel-btn--close"
+              title="收起控制台 (ESC)"
+              aria-label="关闭终端"
+              @click="terminal.close()"
+            >
+              收起 [ESC]
+            </button>
           </div>
         </header>
 
-        <!-- 终端历史与回显区 -->
+        <!-- 电传纸带 / 琥珀磷光输出舱 -->
         <div ref="logContainerEl" class="terminal-body" @click="inputEl?.focus()">
           <div v-for="block in blocks" :key="block.id" class="output-block" :class="block.type">
-            <!-- 经典开场横幅与快捷胶囊 (Hallmark Studied DNA) -->
+            <!-- 经典开场横幅与快捷胶囊 -->
             <div v-if="block.type === 'banner'" class="zen-welcome-card">
               <div class="welcome-line">
                 <span class="tag tag-system">[system]</span>
@@ -811,7 +1151,7 @@ onBeforeUnmount(() => {
                 <span class="text">
                   自然与代码在此交汇。输入
                   <button type="button" class="inline-cmd" @click="handleCommand('help')">help</button>
-                  查看可用指令。
+                  查看全部命令，或直接拨动上方黄铜开关改写花园天色与重力。
                 </span>
               </div>
               <div class="welcome-line">
@@ -835,7 +1175,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <!-- 用户命令输入回显行 (带有 ➜ 提示符) -->
+            <!-- 用户命令输入回显行 -->
             <div v-else-if="block.type === 'system'" class="block-prompt-line">
               <span class="prompt-arrow" aria-hidden="true">➜</span>
               <span class="prompt-dir">{{ block.promptDir || '~/peaceful-mind' }}</span>
@@ -851,7 +1191,7 @@ onBeforeUnmount(() => {
 
               <pre v-if="block.lines" class="block-pre">{{ block.lines.join('\n') }}</pre>
 
-              <!-- 结构化列表卡片 (可点击直达) -->
+              <!-- 结构化列表卡片 -->
               <div v-if="block.items && block.items.length > 0" class="block-items">
                 <button
                   v-for="item in block.items"
@@ -872,14 +1212,14 @@ onBeforeUnmount(() => {
           <!-- 加载中指示器 -->
           <div v-if="isBusy" class="block-busy">
             <span class="spinner" aria-hidden="true"></span>
-            <span>正在执行检索 . . .</span>
+            <span>正在检索档案 . . .</span>
           </div>
 
-          <!-- 交互命令输入行 (➜ ~/peaceful-mind 输入指令...) -->
+          <!-- 交互命令输入狭缝 -->
           <form class="cli-input-row" @submit.prevent="submitCurrentInput">
             <label for="zen-cli-input" class="cli-lead">
               <span class="prompt-arrow" aria-hidden="true">➜</span>
-              <span class="prompt-dir">~/peaceful-mind</span>
+              <span class="prompt-dir">~/garden</span>
             </label>
             <input
               id="zen-cli-input"
@@ -891,64 +1231,63 @@ onBeforeUnmount(() => {
               autocapitalize="off"
               spellcheck="false"
               class="cli-field"
-              placeholder="输入指令..."
+              placeholder="输入指令（试试 rain on / night / wind 8 / gravity 0 / style crt / help）..."
               @keydown="onKeyDown"
             />
           </form>
         </div>
 
-        <!-- 终端底栏状态与文本导航 (与 Hero 界面 100% 保持一致) -->
+        <!-- 底部铸铁与唱片旋钮条 -->
         <footer class="terminal-footer">
           <div class="footer-status-nav">
             <button type="button" class="cta-primary status-link" @click="navigateTo('/projects')">
-              <span>探索作品集</span>
-              <svg class="status-arrow" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              </svg>
+              <span>标本室 · Works</span>
             </button>
-
-            <span class="status-sep">/</span>
-
+            <span class="status-sep">·</span>
             <button type="button" class="cta-secondary status-link" @click="navigateTo('/posts')">
-              阅读文章
+              水庭院 · Notes
             </button>
-
-            <span class="status-sep">/</span>
-
+            <span class="status-sep">·</span>
             <button type="button" class="cta-secondary status-link" @click="navigateTo('/about')">
-              关于我
+              温室 · About
             </button>
           </div>
 
           <div class="footer-telemetry">
-            <!-- Mini Music Player -->
-            <div class="mini-music-player flex items-center gap-3 text-xs opacity-70 hover:opacity-100 transition-opacity mr-4">
-              <button @click.stop="audioStore.prev()" class="hover:text-accent transition-colors cursor-pointer" title="上一首">⏮</button>
-              <button @click.stop="audioStore.toggle()" class="hover:text-accent transition-colors cursor-pointer w-4 text-center" :title="audioStore.isPlaying ? '暂停' : '播放'">
+            <!-- Mini Turntable Controls -->
+            <div class="mini-music-player">
+              <button type="button" class="turntable-btn" title="上一首" @click.stop="audioStore.prev()">⏮</button>
+              <button
+                type="button"
+                class="turntable-btn"
+                :title="audioStore.isPlaying ? '暂停' : '播放'"
+                @click.stop="audioStore.toggle()"
+              >
                 {{ audioStore.isPlaying ? '⏸' : '▶' }}
               </button>
-              <button @click.stop="audioStore.next()" class="hover:text-accent transition-colors cursor-pointer" title="下一首">⏭</button>
-              <span class="music-title truncate max-w-[100px] text-zinc-400 mx-2" :title="audioStore.currentTrack?.title">
-                {{ audioStore.currentTrack?.title || 'Unknown Track' }}
+              <button type="button" class="turntable-btn" title="下一首" @click.stop="audioStore.next()">⏭</button>
+              <span class="music-title" :title="audioStore.currentTrack?.title">
+                {{ audioStore.currentTrack?.title || 'Ambient Tape' }}
               </span>
-              <input 
-                type="range" 
-                min="0" max="1" step="0.01" 
-                :value="audioStore.volume" 
-                @input="e => audioStore.setVolume(parseFloat((e.target as HTMLInputElement).value))"
-                class="vol-slider w-16 h-1 cursor-pointer"
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                :value="audioStore.volume"
+                class="vol-slider"
                 title="音量调节"
+                @input="e => audioStore.setVolume(parseFloat((e.target as HTMLInputElement).value))"
               />
             </div>
-            <span class="telemetry-item">UTF-8</span>
-            <span class="telemetry-item">NORMAL</span>
+
             <button
               type="button"
               class="telemetry-btn"
-              title="退出终端 (ESC)"
-              @click="terminal.close()"
+              title="还原天色与物理参数 (reset)"
+              @click="handleCommand('reset')"
             >
-              <span>ESC 退出</span>
+              <span>↺ 重置物理</span>
             </button>
           </div>
         </footer>
@@ -958,210 +1297,259 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 不压黑背景、不拦截上方风景点击：抬头就能实时看见花园落雨、点灯、失重 */
 .terminal-backdrop {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal, 100);
-  background: rgba(4, 10, 8, 0.20);
-  backdrop-filter: blur(2.5px);
-  -webkit-backdrop-filter: blur(2.5px);
+  background: transparent;
+  pointer-events: none;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding: max(1rem, 3vw);
+  padding: 0 max(0.75rem, 2.5vw) 0.9rem;
 }
 
-/* 禅意终端底盘 */
+/* 铸铁深苔绿 + 黄铜压边电传底盘 */
 .terminal-chassis {
-  width: min(52rem, 94vw);
-  height: min(34rem, 80vh);
+  pointer-events: auto;
+  width: min(64rem, 96vw);
+  height: min(23.5rem, 44vh);
   display: flex;
   flex-direction: column;
-  background: rgba(10, 22, 17, 0.75); /* 降低透明度 (25% 透明度) */
-  backdrop-filter: blur(12px) saturate(125%);
-  -webkit-backdrop-filter: blur(12px) saturate(125%);
-  border: 1px solid rgba(147, 197, 253, 0.26);
+  background: linear-gradient(180deg, #1b271c 0%, #141e15 100%);
+  border: 1.5px solid rgba(208, 173, 112, 0.55);
+  border-radius: 10px 10px 6px 6px;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.45),
-    0 0 0 1px rgba(147, 197, 253, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  border-radius: 18px;
+    0 -14px 48px rgba(6, 12, 8, 0.48),
+    0 20px 56px rgba(4, 9, 6, 0.58),
+    inset 0 1px 0 rgba(246, 224, 178, 0.25);
   overflow: hidden;
   font-family: var(--font-mono);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  transition: height 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-:root[data-theme='light'] .terminal-chassis {
-  background: rgba(246, 250, 247, 0.85); /* 降低透明度 (15% 透明度) */
-  border-color: rgba(59, 130, 246, 0.2);
-  box-shadow:
-    0 24px 64px rgba(18, 26, 40, 0.15),
-    0 0 0 1px rgba(59, 130, 246, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+.terminal-chassis.is-expanded {
+  height: min(42rem, 78vh);
 }
 
-/* 顶栏控制 */
+/* 黄铜仪表顶栏 */
 .terminal-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 20px;
-  background: rgba(9, 17, 13, 0.12);
-  border-bottom: 1px solid rgba(147, 197, 253, 0.15);
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  padding: 0.6rem 1rem;
+  background: linear-gradient(180deg, #253426, #1a261b);
+  border-bottom: 1px solid rgba(208, 173, 112, 0.36);
   user-select: none;
 }
 
-:root[data-theme='light'] .terminal-bar {
-  background: rgba(235, 242, 237, 0.15);
-  border-bottom-color: rgba(59, 130, 246, 0.12);
-}
-
-.traffic-lights {
+.instrument-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.55rem;
 }
 
-.light {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease;
+.brass-rivet {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, #f7e3b7, #9c7941);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
-.light:hover {
-  opacity: 0.85;
-  transform: scale(1.15);
+.instrument-plate {
+  padding: 0.16rem 0.55rem;
+  border: 1px solid rgba(213, 178, 120, 0.52);
+  background: linear-gradient(180deg, rgba(213, 178, 120, 0.18), rgba(164, 129, 72, 0.08));
+  color: #f3dba8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
 }
 
-.light.red {
-  background: #ff5f56;
-}
-
-.light.yellow {
-  background: #ffbd2e;
-}
-
-.light.green {
-  background: #27c93f;
-}
-
-.terminal-title {
-  margin-left: 8px;
-  font-size: 0.8rem;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-}
-
-.terminal-meta-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.window-status {
-  font-size: 0.68rem;
+.instrument-telemetry {
+  font-size: 0.66rem;
   letter-spacing: 0.1em;
-  color: #93c5fd;
-  background: rgba(147, 197, 253, 0.12);
-  border: 1px solid rgba(147, 197, 253, 0.25);
-  padding: 2px 8px;
-  border-radius: 9999px;
+  color: rgba(244, 239, 230, 0.62);
 }
 
-.terminal-hint {
-  font-size: 0.64rem;
-  color: var(--color-text-dim);
-  letter-spacing: 0.08em;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.04);
+/* 实体黄铜世界拨片 */
+.brass-switches {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
 }
 
-/* 终端主体输出区 */
+.brass-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.58rem;
+  border-radius: 2px;
+  border: 1px solid rgba(213, 178, 120, 0.3);
+  background: rgba(12, 19, 13, 0.62);
+  color: rgba(244, 239, 230, 0.76);
+  font-family: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.brass-switch:hover {
+  border-color: #d5b278;
+  color: #fff8ea;
+}
+
+.brass-switch.is-on {
+  background: rgba(213, 178, 120, 0.24);
+  border-color: #f0cf8c;
+  color: #fff6df;
+}
+
+.switch-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(244, 239, 230, 0.25);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.brass-switch.is-on .switch-led {
+  background: #f5c869;
+  box-shadow: 0 0 8px rgba(245, 200, 105, 0.9);
+}
+
+.instrument-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bezel-btn {
+  padding: 0.22rem 0.62rem;
+  border-radius: 2px;
+  border: 1px solid rgba(244, 239, 230, 0.22);
+  background: rgba(244, 239, 230, 0.06);
+  color: #ebe2d0;
+  font-family: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.bezel-btn:hover {
+  border-color: #d5b278;
+  background: rgba(213, 178, 120, 0.16);
+  color: #ffffff;
+}
+
+.bezel-btn--close {
+  border-color: rgba(196, 106, 94, 0.45);
+  color: #f4cbc5;
+}
+
+.bezel-btn--close:hover {
+  background: rgba(158, 75, 66, 0.35);
+  border-color: #e2857a;
+}
+
+/* ===== 介质 A：米黄穿孔电报纸带 (data-surface="paper") ===== */
 .terminal-body {
+  position: relative;
   flex: 1;
   overflow-y: auto;
-  padding: 20px 24px;
+  padding: 1rem 2.6rem;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.65rem;
+}
+
+.terminal-chassis[data-surface='paper'] .terminal-body {
+  background:
+    radial-gradient(circle at 14px 14px, rgba(24, 35, 24, 0.28) 3.2px, transparent 3.6px) left top / 28px 28px repeat-y,
+    radial-gradient(circle at calc(100% - 14px) 14px, rgba(24, 35, 24, 0.28) 3.2px, transparent 3.6px) right top / 28px 28px repeat-y,
+    linear-gradient(90deg, rgba(164, 146, 116, 0.16) 0, rgba(164, 146, 116, 0.16) 28px, transparent 28px, transparent calc(100% - 28px), rgba(164, 146, 116, 0.16) calc(100% - 28px)),
+    linear-gradient(180deg, #f7f1e3 0%, #f1e8d6 100%);
+  color: #1b261c;
+  box-shadow: inset 0 8px 18px rgba(32, 24, 14, 0.14);
+}
+
+/* ===== 介质 B：深苔琥珀磷光屏 (data-surface="crt") ===== */
+.terminal-chassis[data-surface='crt'] .terminal-body {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(243, 201, 121, 0.03) 0px,
+      rgba(243, 201, 121, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at 50% 35%, #162318 0%, #0d150f 100%);
+  color: #f3cf87;
+  text-shadow: 0 0 8px rgba(243, 201, 121, 0.26);
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.6);
 }
 
 .output-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
-/* 禅意开场卡片 (完全还原参考图) */
 .zen-welcome-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 6px 0 12px;
+  gap: 5px;
+  padding-bottom: 8px;
 }
 
 .welcome-line {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  font-size: 0.85rem;
-  line-height: 1.8;
-  color: var(--color-text);
+  font-size: 0.82rem;
+  line-height: 1.7;
 }
 
 .welcome-line.author-line {
   padding-top: 4px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
-  font-size: 0.84rem;
+  border-top: 1px dashed rgba(56, 70, 54, 0.22);
 }
 
-:root[data-theme='light'] .welcome-line.author-line {
-  border-top-color: rgba(18, 26, 40, 0.08);
+.terminal-chassis[data-surface='crt'] .welcome-line.author-line {
+  border-top-color: rgba(243, 201, 121, 0.22);
 }
 
 .bio-inline {
-  color: var(--color-text-muted);
+  opacity: 0.72;
   margin-left: 4px;
 }
 
-/* 语义标签 (DNA 定制色调) */
 .tag {
-  font-size: 0.82rem;
-  font-weight: 500;
+  font-size: 0.78rem;
+  font-weight: 600;
   letter-spacing: 0.04em;
   flex-shrink: 0;
 }
 
-.tag-system {
-  color: #81a1c1; /* 雾蓝 Slate Blue */
-}
+.terminal-chassis[data-surface='paper'] .tag-system { color: #2b4b38; }
+.terminal-chassis[data-surface='paper'] .tag-info { color: #5b6959; }
+.terminal-chassis[data-surface='paper'] .tag-motto { color: #7c562c; }
+.terminal-chassis[data-surface='paper'] .tag-author { color: #9e4b42; }
+.terminal-chassis[data-surface='paper'] .tag-success { color: #2e5d40; }
+.terminal-chassis[data-surface='paper'] .tag-error { color: #a8332a; }
 
-.tag-info {
-  color: #94a3b8; /* Slate-400 */
-}
-
-.tag-motto {
-  color: #93c5fd; /* Blue-300 */
-}
-
-.tag-author {
-  color: #d08770; /* 暖橙陶土 */
-}
-
-.tag-error {
-  color: var(--color-danger);
-}
-
-.tag-success {
-  color: #8fbcbb;
-}
+.terminal-chassis[data-surface='crt'] .tag-system { color: #f6d893; }
+.terminal-chassis[data-surface='crt'] .tag-info { color: #b8c9a8; }
+.terminal-chassis[data-surface='crt'] .tag-motto { color: #f2be6b; }
+.terminal-chassis[data-surface='crt'] .tag-author { color: #e29578; }
+.terminal-chassis[data-surface='crt'] .tag-success { color: #9cd4a5; }
+.terminal-chassis[data-surface='crt'] .tag-error { color: #f28482; }
 
 .inline-cmd {
   background: transparent;
@@ -1169,75 +1557,74 @@ onBeforeUnmount(() => {
   padding: 0 2px;
   font-family: inherit;
   font-size: inherit;
-  color: #ebcb8b;
+  color: inherit;
+  font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.inline-cmd:hover {
-  color: var(--color-accent-high);
-}
-
-/* 快速胶囊按钮行 (Quick Action Pills) */
 .quick-capsules {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-top: 8px;
   flex-wrap: wrap;
 }
 
 .capsule {
-  border-radius: 9999px;
-  padding: 4px 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--color-text);
+  border-radius: 2px;
+  padding: 3px 12px;
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: all var(--dur-fast) ease;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 
-:root[data-theme='light'] .capsule {
-  background: rgba(18, 26, 40, 0.05);
-  border-color: rgba(18, 26, 40, 0.12);
+.terminal-chassis[data-surface='paper'] .capsule {
+  background: rgba(45, 62, 44, 0.07);
+  border: 1px solid rgba(45, 62, 44, 0.28);
+  color: #1c291d;
 }
 
-.capsule:hover {
-  background: var(--color-accent-glow);
-  border-color: var(--color-accent);
-  color: var(--color-accent-high);
-  transform: translateY(-1px);
+.terminal-chassis[data-surface='paper'] .capsule:hover {
+  background: #1c291d;
+  border-color: #1c291d;
+  color: #f6f0e4;
 }
 
-/* 提示行 (➜ ~/peaceful-mind) */
+.terminal-chassis[data-surface='crt'] .capsule {
+  background: rgba(243, 201, 121, 0.08);
+  border: 1px solid rgba(243, 201, 121, 0.34);
+  color: #f3cf87;
+}
+
+.terminal-chassis[data-surface='crt'] .capsule:hover {
+  background: #f3cf87;
+  color: #101912;
+}
+
 .block-prompt-line {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  font-size: 0.85rem;
-  line-height: 1.8;
+  gap: 8px;
+  font-size: 0.82rem;
 }
 
 .prompt-arrow {
-  color: #60a5fa; /* Blue-400 */
+  font-weight: 700;
+}
+
+.terminal-chassis[data-surface='paper'] .prompt-arrow { color: #9e4b42; }
+.terminal-chassis[data-surface='paper'] .prompt-dir { color: #647161; }
+.terminal-chassis[data-surface='crt'] .prompt-arrow { color: #f5be5b; }
+.terminal-chassis[data-surface='crt'] .prompt-dir { color: rgba(243, 207, 135, 0.62); }
+
+.prompt-cmd {
   font-weight: 600;
 }
 
-.prompt-dir {
-  color: #94a3b8; /* Slate-400 */
-}
-
-.prompt-cmd {
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-/* 输出行内容 */
 .block-output-content {
   display: flex;
   flex-direction: column;
@@ -1247,64 +1634,89 @@ onBeforeUnmount(() => {
 .output-header-line {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  font-size: 0.85rem;
-  line-height: 1.8;
-  color: var(--color-text-muted);
+  gap: 8px;
+  font-size: 0.82rem;
+  line-height: 1.65;
 }
 
 .text-error {
-  color: var(--color-danger);
+  color: #b43c32;
+}
+
+.terminal-chassis[data-surface='crt'] .text-error {
+  color: #f28482;
 }
 
 .block-pre {
   margin: 0;
   padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
   font-family: inherit;
-  font-size: 0.8rem;
-  line-height: 1.7;
-  color: var(--color-code-frost);
+  font-size: 0.78rem;
+  line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-/* 结构化直达按钮项 */
+.terminal-chassis[data-surface='paper'] .block-pre {
+  background: rgba(45, 62, 44, 0.06);
+  border: 1px dashed rgba(45, 62, 44, 0.24);
+  color: #203021;
+}
+
+.terminal-chassis[data-surface='crt'] .block-pre {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(243, 201, 121, 0.22);
+  color: #f3cf87;
+}
+
 .block-items {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-top: 4px;
 }
 
 .item-link {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  padding: 6px 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: var(--radius-xs);
-  color: var(--color-text);
+  gap: 0.65rem;
+  padding: 6px 10px;
+  border-radius: 2px;
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   text-align: left;
   cursor: pointer;
-  transition: all var(--dur-fast) ease;
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 
-.item-link:hover {
-  background: var(--color-accent-glow);
-  border-color: var(--color-accent);
-  color: var(--color-accent-high);
+.terminal-chassis[data-surface='paper'] .item-link {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(56, 70, 54, 0.2);
+  color: #182318;
+}
+
+.terminal-chassis[data-surface='paper'] .item-link:hover {
+  background: #182318;
+  border-color: #182318;
+  color: #f6f0e4;
+  transform: translateX(4px);
+}
+
+.terminal-chassis[data-surface='crt'] .item-link {
+  background: rgba(243, 201, 121, 0.06);
+  border: 1px solid rgba(243, 201, 121, 0.2);
+  color: #f3cf87;
+}
+
+.terminal-chassis[data-surface='crt'] .item-link:hover {
+  background: rgba(243, 201, 121, 0.18);
+  border-color: #f3cf87;
   transform: translateX(4px);
 }
 
 .item-no {
-  color: var(--color-accent);
-  font-weight: 500;
+  font-weight: 600;
+  opacity: 0.78;
 }
 
 .item-title {
@@ -1312,190 +1724,207 @@ onBeforeUnmount(() => {
 }
 
 .item-sub {
-  color: var(--color-text-dim);
-  font-size: 0.72rem;
-}
-
-.item-arrow {
-  color: var(--color-accent);
+  opacity: 0.65;
+  font-size: 0.7rem;
 }
 
 .block-busy {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
-  font-size: 0.78rem;
-  color: var(--color-accent);
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  opacity: 0.8;
 }
 
 .spinner {
   width: 10px;
   height: 10px;
-  border: 1.5px solid var(--color-accent);
+  border: 1.5px solid currentColor;
   border-top-color: transparent;
   border-radius: 50%;
   animation: term-spin 0.6s linear infinite;
 }
 
 @keyframes term-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
 
-/* 交互命令输入行 (➜ ~/peaceful-mind 输入指令...) */
+/* 交互命令输入狭缝 */
 .cli-input-row {
+  margin-top: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 3px;
+  transition: border-color 160ms ease;
 }
 
-.cli-input-row:focus-within {
-  border-color: rgba(147, 197, 253, 0.45);
-  box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.12);
+.terminal-chassis[data-surface='paper'] .cli-input-row {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(56, 70, 54, 0.3);
 }
 
-:root[data-theme='light'] .cli-input-row {
-  background: rgba(255, 255, 255, 0.25);
-  border-color: rgba(18, 26, 40, 0.12);
+.terminal-chassis[data-surface='paper'] .cli-input-row:focus-within {
+  border-color: #9e4b42;
+}
+
+.terminal-chassis[data-surface='crt'] .cli-input-row {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(243, 201, 121, 0.34);
+}
+
+.terminal-chassis[data-surface='crt'] .cli-input-row:focus-within {
+  border-color: #f5d285;
 }
 
 .cli-lead {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
-  font-size: 0.85rem;
+  gap: 6px;
+  font-size: 0.82rem;
   white-space: nowrap;
 }
 
 .cli-field {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   outline: none;
-  color: var(--color-text);
+  color: inherit;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   padding: 0;
-  letter-spacing: 0.02em;
 }
 
 .cli-field::placeholder {
-  color: var(--color-text-dim);
-  opacity: 0.6;
+  color: inherit;
+  opacity: 0.45;
 }
 
-/* 终端底栏状态与文本导航 (与 Hero 界面 100% 保持一致) */
+/* 底部铸铁与唱片旋钮条 */
 .terminal-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 20px;
-  background: rgba(10, 16, 22, 0.12);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.5rem 1rem;
+  background: linear-gradient(180deg, #1b271c, #141d15);
+  border-top: 1px solid rgba(208, 173, 112, 0.3);
   flex-wrap: wrap;
-  gap: 12px;
-}
-
-:root[data-theme='light'] .terminal-footer {
-  background: rgba(235, 238, 242, 0.15);
-  border-top-color: rgba(18, 26, 40, 0.08);
+  gap: 0.6rem;
+  color: #e6dcc8;
 }
 
 .footer-status-nav {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
+  gap: 8px;
+  font-size: 0.74rem;
 }
 
 .status-link {
   background: transparent;
   border: none;
   padding: 0;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-text-muted);
+  color: rgba(244, 239, 230, 0.76);
   font-family: inherit;
   font-size: inherit;
   cursor: pointer;
-  transition: color var(--dur-fast) ease;
+  transition: color 160ms ease;
 }
 
-.status-link:hover {
-  color: var(--color-accent);
-}
-
+.status-link:hover,
 .cta-primary.status-link {
-  color: var(--color-accent);
-  font-weight: 500;
-}
-
-.cta-primary.status-link:hover {
-  color: var(--color-accent-high);
-}
-
-.status-arrow {
-  width: 0.8rem;
-  height: 0.8rem;
+  color: #f3d79e;
 }
 
 .status-sep {
-  color: rgba(255, 255, 255, 0.2);
-}
-
-:root[data-theme='light'] .status-sep {
-  color: rgba(18, 26, 40, 0.2);
+  color: rgba(244, 239, 230, 0.28);
 }
 
 .footer-telemetry {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-family: var(--font-mono);
+  gap: 10px;
   font-size: 0.72rem;
-  color: var(--color-text-dim);
+}
+
+.mini-music-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.16rem 0.55rem;
+  border: 1px solid rgba(213, 178, 120, 0.24);
+  background: rgba(10, 16, 11, 0.45);
+  border-radius: 2px;
+}
+
+.turntable-btn {
+  border: none;
+  background: transparent;
+  color: #e8cfa0;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.74rem;
+}
+
+.music-title {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(244, 239, 230, 0.72);
+  font-size: 0.68rem;
+}
+
+.vol-slider {
+  width: 56px;
+  accent-color: #d5b278;
+  cursor: pointer;
 }
 
 .telemetry-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 2px;
+  background: rgba(244, 239, 230, 0.08);
+  border: 1px solid rgba(213, 178, 120, 0.35);
+  color: #f3dba8;
+  font-family: inherit;
+  font-size: 0.7rem;
   cursor: pointer;
-  transition: all var(--dur-fast) ease;
 }
 
 .telemetry-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background: #f3dba8;
+  color: #182318;
 }
 
-/* 过渡动效 */
+/* 自底向上升起的仪器抽屉动效 */
 .term-fade-enter-active,
 .term-fade-leave-active {
-  transition:
-    opacity var(--dur-base) ease,
-    transform var(--dur-base) var(--ease-out);
+  transition: opacity 240ms ease, transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .term-fade-enter-from,
 .term-fade-leave-to {
   opacity: 0;
-  transform: scale(0.96) translateY(10px);
+  transform: translateY(28px);
+}
+
+@media (max-width: 767px) {
+  .terminal-body {
+    padding: 0.85rem 1rem;
+  }
+
+  .terminal-chassis[data-surface='paper'] .terminal-body {
+    background: linear-gradient(180deg, #f7f1e3 0%, #f1e8d6 100%);
+  }
+
+  .instrument-telemetry,
+  .music-title,
+  .vol-slider {
+    display: none;
+  }
 }
 </style>

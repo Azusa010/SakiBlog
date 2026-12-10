@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /**
  * 禅意高精流体磁吸浮标 (Zen Dual-Core Magnetic Cursor):
@@ -14,12 +14,35 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
  *    - 在非磁吸空旷区域，准心点保持 1:1 绝对零延迟跟手精度。
  */
 
+const layerEl = ref<HTMLElement | null>(null)
 const dotEl = ref<HTMLElement | null>(null)
 const ringEl = ref<HTMLElement | null>(null)
+
+const supportsPopover =
+  typeof HTMLElement !== 'undefined' &&
+  typeof (HTMLElement.prototype as HTMLElement & { showPopover?: unknown }).showPopover === 'function'
 
 const active = ref(false)
 let cleanupFns: (() => void)[] = []
 let rafId = 0
+
+function promoteCursorToTopLayer() {
+  if (!supportsPopover) return false
+  const el = layerEl.value as (HTMLElement & {
+    showPopover?: () => void
+    hidePopover?: () => void
+  }) | null
+  if (!el || typeof el.showPopover !== 'function') return false
+  try {
+    if (el.matches(':popover-open')) {
+      el.hidePopover?.()
+    }
+    el.showPopover()
+    return true
+  } catch {
+    return false
+  }
+}
 
 const INTERACTIVE_SELECTOR = [
   'a',
@@ -77,6 +100,38 @@ onMounted(() => {
   if (!finePointer() || reducedMotion()) return
   document.documentElement.classList.add('cursor-fx')
   active.value = true
+
+  // 将自定义光标提升至浏览器 Top Layer，确保在原生 <dialog>.showModal() 之上也永不丢失；
+  // 若浏览器不支持 Popover API，则自动为 <dialog open> 恢复系统原生指针兜底。
+  void nextTick(() => {
+    const promoted = promoteCursorToTopLayer()
+    if (!promoted) {
+      document.documentElement.classList.add('cursor-fx-dialog-fallback')
+    }
+  })
+
+  // 每当任意 <dialog> 打开进入 Top Layer，立即将光标层重新置顶于其上方
+  let dialogObserver: MutationObserver | null = null
+  if (typeof MutationObserver === 'function') {
+    dialogObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (
+          m.type === 'attributes' &&
+          m.attributeName === 'open' &&
+          m.target instanceof HTMLDialogElement &&
+          m.target.open
+        ) {
+          promoteCursorToTopLayer()
+          break
+        }
+      }
+    })
+    dialogObserver.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open'],
+    })
+  }
 
   let visible = false
   let mouseX = -100
@@ -313,12 +368,13 @@ onMounted(() => {
 
   cleanupFns = [
     () => cancelAnimationFrame(rafId),
+    () => dialogObserver?.disconnect(),
     () => document.removeEventListener('pointermove', onMove),
     () => document.removeEventListener('pointerover', onOver),
     () => document.removeEventListener('pointerdown', onDown),
     () => document.removeEventListener('pointerup', onUp),
     () => document.documentElement.removeEventListener('pointerleave', onLeave),
-    () => document.documentElement.classList.remove('cursor-fx'),
+    () => document.documentElement.classList.remove('cursor-fx', 'cursor-fx-dialog-fallback'),
   ]
 })
 
@@ -330,7 +386,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="active" class="cursor-layer" aria-hidden="true">
+  <div
+    v-if="active"
+    ref="layerEl"
+    :popover="supportsPopover ? 'manual' : undefined"
+    class="cursor-layer"
+    aria-hidden="true"
+  >
     <div ref="dotEl" class="cursor-dot"></div>
     <div ref="ringEl" class="cursor-ring"></div>
   </div>
@@ -340,22 +402,37 @@ onBeforeUnmount(() => {
 .cursor-layer {
   position: fixed;
   inset: 0;
-  z-index: var(--z-cursor, 90);
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  z-index: 9999;
   pointer-events: none;
 }
 
+.cursor-layer::backdrop {
+  display: none;
+}
+
+/* 双重明暗描边：无论落在深绿暗景还是浅米黄棉纸标本簿上都清晰可见 */
 .cursor-dot {
   position: fixed;
   top: 0;
   left: 0;
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--color-accent-high);
+  background: #182318;
+  border: 1.5px solid #f6f0e4;
   opacity: 0;
   will-change: transform, width, height, box-shadow;
   pointer-events: none;
-  box-shadow: 0 0 10px rgba(147, 197, 253, 0.85);
+  box-shadow:
+    0 0 0 1px rgba(24, 35, 24, 0.4),
+    0 0 10px rgba(213, 178, 120, 0.72);
   box-sizing: border-box;
   transition:
     opacity var(--dur-fast) ease,
@@ -365,14 +442,15 @@ onBeforeUnmount(() => {
     box-shadow 200ms ease;
 }
 
-/* 准心点磁吸吸附状态：沉入核心并绽放翡翠微芒 */
+/* 准心点磁吸吸附状态：暖铜微光锁定核心 */
 .cursor-dot.is-magnetic {
-  width: 6.5px;
-  height: 6.5px;
-  background: #bfdbfe;
+  width: 8px;
+  height: 8px;
+  background: #9e4b42;
+  border-color: #faf5ea;
   box-shadow:
-    0 0 12px #60a5fa,
-    0 0 22px rgba(147, 197, 253, 0.95);
+    0 0 10px rgba(213, 178, 120, 0.9),
+    0 0 18px rgba(158, 75, 66, 0.55);
 }
 
 .cursor-ring {
@@ -382,8 +460,9 @@ onBeforeUnmount(() => {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1.5px solid rgba(147, 197, 253, 0.45);
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.12) 0%, transparent 70%);
+  border: 1.5px solid rgba(205, 166, 102, 0.85);
+  background: radial-gradient(circle, rgba(213, 178, 120, 0.14) 0%, transparent 70%);
+  box-shadow: 0 0 0 1px rgba(24, 35, 24, 0.24);
   opacity: 0;
   will-change: transform, width, height, border-radius;
   pointer-events: none;
@@ -401,19 +480,19 @@ onBeforeUnmount(() => {
 
 /* 磁吸状态 (紧凑型按钮、胶囊、药丸、图标吸附包裹) */
 .cursor-ring.is-magnetic {
-  border-color: rgba(147, 197, 253, 0.85);
-  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(158, 75, 66, 0.82);
+  background: rgba(213, 178, 120, 0.14);
   box-shadow:
-    0 0 20px rgba(96, 165, 250, 0.28),
-    inset 0 0 10px rgba(147, 197, 253, 0.15);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+    0 0 18px rgba(213, 178, 120, 0.32),
+    inset 0 0 8px rgba(255, 248, 232, 0.18);
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
 }
 
 /* 大尺寸条目悬浮 (如精选作品流、文章行) */
 .cursor-ring.is-large {
-  border-color: var(--color-accent-high);
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.22) 0%, transparent 75%);
-  box-shadow: 0 0 28px rgba(96, 165, 250, 0.3);
+  border-color: rgba(213, 178, 120, 0.92);
+  background: radial-gradient(circle, rgba(213, 178, 120, 0.18) 0%, transparent 75%);
+  box-shadow: 0 0 24px rgba(213, 178, 120, 0.28);
 }
 </style>

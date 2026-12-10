@@ -6,21 +6,68 @@ import { vtNavigating } from '@/router'
 import { useBootStore } from '@/stores/boot'
 import { useTerminalStore } from '@/stores/terminal'
 import { useScenicStore } from '@/stores/scenic'
+import { useWorldStore } from '@/stores/world'
+import { soundscape } from '@/lib/soundscape'
 import BootLoader from '@/components/BootLoader.vue'
-import FullscreenScenicStage from '@/components/FullscreenScenicStage.vue'
+import GardenRoomBackdrop from '@/components/GardenRoomBackdrop.vue'
 import PlaneSprite from '@/components/PlaneSprite.vue'
 import BackToTop from '@/components/BackToTop.vue'
+import WorldAtmosphereLayer from '@/components/WorldAtmosphereLayer.vue'
+import StudioXRayHud from '@/components/StudioXRayHud.vue'
+import RouteCurtainOverlay from '@/components/RouteCurtainOverlay.vue'
 
-// 终端与自定义光标都不在首屏:拆成异步分片,应用挂载后在后台加载,
-// 不让终端那一千多行代码的解析求值挡在首次绘制前面。
+// 终端、自定义光标与 HR 速览舱在首屏外异步加载,不阻塞初始绘制。
 const CursorFx = defineAsyncComponent(() => import('@/components/CursorFx.vue'))
 const ZenTerminalModal = defineAsyncComponent(() => import('@/components/ZenTerminalModal.vue'))
+const RecruiterHubModal = defineAsyncComponent(() => import('@/components/RecruiterHubModal.vue'))
 
 const terminal = useTerminalStore()
 const scenic = useScenicStore()
+const world = useWorldStore()
 const router = useRouter()
 
 const route = useRoute()
+const isAdminRoute = computed(() => route.path.startsWith('/admin'))
+
+const currentRoomMeta = computed(() => {
+  const path = route.path
+  if (route.name === 'not-found') return { code: 'ROOM I', label: '铁门迷雾 · Beyond the Gate' }
+  if (path === '/about') return { code: 'ROOM II', label: '玻璃温室 · Glasshouse' }
+  if (path.startsWith('/projects')) return { code: 'ROOM III', label: '标本工作室 · Herbarium Studio' }
+  if (path.startsWith('/posts')) return { code: 'ROOM IV', label: '苔藓水庭院 · Water Courtyard' }
+  if (path.startsWith('/categories')) return { code: 'ROOM III', label: '档案抽屉柜 · Filing Cabinet' }
+  if (path.startsWith('/tags')) return { code: 'ROOM III', label: '植物吊牌墙 · Botanical Tags' }
+  if (path.startsWith('/search')) return { code: 'ROOM III', label: '目录检索台 · Index Desk' }
+  return { code: 'ROOM V', label: '黄昏露台 · Sunset Terrace' }
+})
+
+const ROOM_COMPASS = [
+  { to: '/', label: '大门', sub: 'Gate', match: (p: string) => p === '/' },
+  { to: '/about', label: '温室', sub: 'About', match: (p: string) => p === '/about' },
+  { to: '/projects', label: '标本室', sub: 'Works', match: (p: string) => p.startsWith('/projects') },
+  { to: '/posts', label: '水庭院', sub: 'Notes', match: (p: string) => p.startsWith('/posts') },
+  {
+    to: '/categories',
+    label: '档案柜',
+    sub: 'Archive',
+    match: (p: string) => p.startsWith('/categories') || p.startsWith('/tags'),
+  },
+  { to: '/search', label: '检索台', sub: 'Index', match: (p: string) => p.startsWith('/search') },
+] as const
+
+function toggleGlobalSoundscape() {
+  const active = soundscape.toggle()
+  world.setSoundscapeEnabled(active)
+  if (active) {
+    soundscape.updateParams({
+      progress: world.gardenProgress,
+      wind: world.wind,
+      isRaining: world.isRaining,
+      isHome: route.path === '/',
+    })
+    soundscape.playChime()
+  }
+}
 
 // 路由组件是懒加载的:首个视图挂载前 <main> 是空的,页脚会先画在首屏里、再被整个顶出视口,
 // 记成一次 0.18 的布局偏移。等初始导航完成(含异步组件)再渲染页脚;两者落在同一帧,无中间态。
@@ -101,6 +148,9 @@ function toggleTheme(event?: MouseEvent) {
 const isScrolled = ref(false)
 const boot = useBootStore()
 const isHome = computed(() => route.path === '/')
+const isScreenshotMode = computed(() =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('screenshot'),
+)
 
 watch(
   () => route.path,
@@ -151,49 +201,87 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="layout">
-    <!-- 全屏高地全景画布底座 (GLOBAL FULLSCREEN SCENIC STAGE - 仅非首页/非作品页全局展示) -->
-    <FullscreenScenicStage v-if="!isHome && route.path !== '/projects' && !route.path.startsWith('/projects/')" />
+  <div class="layout" :class="{ 'is-garden-room': !isHome && !isAdminRoute }">
+    <!-- 4K 植物园实景房间底座 (所有对外内页统一落在同一座植物园的对应房间里) -->
+    <GardenRoomBackdrop v-if="!isHome && !isAdminRoute" />
 
-    <!-- Editorial Minimal Navigation -->
-    <nav
-      class="top-nav fixed top-0 left-0 w-full z-[100] px-4 md:px-16 py-5 md:py-8 flex justify-between items-center transition-all duration-700"
-      :class="{ 'opacity-0 -translate-y-4': !boot.done && isHome, 'opacity-100 translate-y-0': boot.done || !isHome }"
+    <!-- 无边框角落导览 (非首页公共房间: 与首页一致的克制角落印记, 消灭传统网站导航栏) -->
+    <header
+      v-if="!isHome && !isAdminRoute"
+      class="room-corner-header"
+      aria-label="房间方位与快捷工具"
     >
-      <RouterLink to="/" class="text-base md:text-lg tracking-widest uppercase text-slate-300 font-accent hover:text-white transition-colors">Saki</RouterLink>
-      
-      <div class="flex items-center gap-3 md:gap-8 text-[11px] md:text-sm tracking-widest uppercase text-slate-400">
-        <RouterLink to="/" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">Home</RouterLink>
-        <RouterLink to="/projects" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">Works</RouterLink>
-        <RouterLink to="/posts" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">Notes</RouterLink>
-        <RouterLink to="/about" class="nav-link relative overflow-hidden cursor-pointer transition-colors duration-400 hover:text-white" active-class="active text-white">About</RouterLink>
-        
-        <!-- Terminal & Theme Actions in minimal style -->
+      <div class="room-corner-left">
+        <RouterLink to="/" class="room-brand-seal" title="返回植物园大门">
+          Saki
+        </RouterLink>
+        <span class="room-plaque">
+          <span class="room-plaque-code">{{ currentRoomMeta.code }}</span>
+          <span class="room-plaque-name">{{ currentRoomMeta.label }}</span>
+        </span>
+      </div>
+
+      <div class="room-corner-right">
         <button
           type="button"
-          class="nav-icon hover:text-blue-300 transition-colors"
+          class="room-tool-btn room-tool-btn--brass"
+          title="打开个人工程档案与能力评估"
+          @click="world.openRecruiter()"
+        >
+          ABOUT ME
+        </button>
+
+        <button
+          type="button"
+          class="room-tool-btn"
+          :class="{ 'is-active': world.soundscapeEnabled }"
+          :aria-pressed="world.soundscapeEnabled"
+          title="开启或关闭空间声场"
+          @click="toggleGlobalSoundscape"
+        >
+          <span class="room-sound-bars" aria-hidden="true"><i /><i /><i /></span>
+          <span>{{ world.soundscapeEnabled ? '声景开' : '声景' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="room-tool-btn"
           :aria-label="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
           :title="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
           @click="toggleTheme($event)"
         >
-          <!-- 太阳 / 月亮:内联 SVG,避免字符图标在各平台被渲染成表情 -->
-          <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-            <path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-          </svg>
+          {{ theme === 'dark' ? '昼' : '夜' }}
         </button>
-        <button type="button" class="hover:text-blue-300 transition-colors font-mono text-[13px] md:text-sm" aria-label="打开终端" title="打开终端 (Ctrl+K)" @click="terminal.toggle()">
+
+        <button
+          type="button"
+          class="room-tool-btn room-tool-btn--cli"
+          aria-label="打开终端"
+          title="打开花园物理控制台 (Ctrl+K)"
+          @click="terminal.toggle()"
+        >
           &gt;_
         </button>
       </div>
+    </header>
+
+    <!-- 管理后台极简顶栏 -->
+    <nav
+      v-else-if="isAdminRoute"
+      class="top-nav fixed top-0 left-0 w-full z-[100] px-4 md:px-16 py-5 flex justify-between items-center"
+    >
+      <RouterLink to="/" class="text-base tracking-widest uppercase text-slate-300 font-accent hover:text-white transition-colors">
+        Saki · Admin
+      </RouterLink>
+      <div class="flex items-center gap-6 text-xs tracking-widest uppercase text-slate-400">
+        <RouterLink to="/" class="hover:text-white">回花园</RouterLink>
+        <RouterLink to="/posts" class="hover:text-white">文章</RouterLink>
+      </div>
     </nav>
 
-    <div class="route-progress" aria-hidden="true"></div>
+    <div v-if="!isHome" class="route-progress" aria-hidden="true"></div>
 
-    <main class="site-main" :class="{ 'is-home': isHome }">
+    <main class="site-main" :class="{ 'is-home': isHome, 'is-room-main': !isHome && !isAdminRoute }">
       <!-- 缓存文章列表页, 返回时保留筛选/分页/滚动状态(FR-LIST-006) -->
       <!-- 过渡用上面的 JS 钩子(:css="false"),不要改回 CSS 类:见 routeMotion 的说明 -->
       <RouterView v-slot="{ Component }">
@@ -205,27 +293,26 @@ onBeforeUnmount(() => {
       </RouterView>
     </main>
 
-    <!-- Hallmark Ft4/Ft5 禅意终端 Colophon 页脚 -->
-    <footer v-if="routeReady" class="site-footer">
-      <div class="footer-inner">
-        <div
-          class="footer-status interactive"
-          title="点击呼出交互终端 (Ctrl+K / ~)"
-          role="button"
-          tabindex="0"
-          @click="terminal.open()"
-          @keydown.enter="terminal.open()"
+    <!-- 底部悬浮「植物园房间穿行罗盘」——替代传统网站版权页脚 -->
+    <nav
+      v-if="routeReady && !isHome && !isAdminRoute"
+      class="garden-room-compass"
+      aria-label="植物园房间穿行"
+    >
+      <div class="compass-dock">
+        <RouterLink
+          v-for="room in ROOM_COMPASS"
+          :key="room.to"
+          :to="room.to"
+          class="compass-item"
+          :class="{ 'is-here': room.match(route.path) }"
+          @click="soundscape.playPageTurn()"
         >
-          <span class="status-dot" aria-hidden="true"></span>
-          <span class="status-label">SYS·ONLINE · SAKIBLOG WORKSPACE [CLI &gt;_]</span>
-        </div>
-        <div class="footer-aside" style="display: flex; gap: 1rem; align-items: center;">
-          <span class="footer-copy">© 2026 SAKIBLOG · ZEN TERMINAL</span>
-          <span class="footer-copy" style="opacity: 0.6;">·</span>
-          <span class="footer-copy">Imagery via <a href="https://unsplash.com" target="_blank" rel="noopener noreferrer" style="text-decoration: underline; text-underline-offset: 2px;">Unsplash</a></span>
-        </div>
+          <span class="compass-cn">{{ room.label }}</span>
+          <span class="compass-en">{{ room.sub }}</span>
+        </RouterLink>
       </div>
-    </footer>
+    </nav>
 
     <Transition name="boot">
       <!-- 非首页落地时的兜底载入层 -->
@@ -234,13 +321,18 @@ onBeforeUnmount(() => {
 
     <PlaneSprite />
 
+    <WorldAtmosphereLayer />
+    <StudioXRayHud />
+    <RouteCurtainOverlay />
+
     <!-- 音乐律动的全页光晕:仅播放时显示,随低频呼吸 -->
     <div class="vibe-aura" aria-hidden="true"></div>
 
-    <CursorFx />
+    <CursorFx v-if="!isScreenshotMode" />
 
+    <RecruiterHubModal v-if="!isAdminRoute" />
     <ZenTerminalModal />
-    <BackToTop />
+    <BackToTop v-if="!isHome" />
   </div>
 </template>
 
@@ -526,6 +618,11 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 
+.site-main.is-room-main {
+  padding-top: clamp(4.75rem, 9vh, 6.5rem);
+  padding-bottom: 6.5rem;
+}
+
 /* 电影式 hero 的作品页:主图要通栏贴顶(见 ProjectDetailView 的 .is-scrub),内容区同样不留白、不限宽 */
 .site-main:has(.project-detail.is-scrub) {
   max-width: none;
@@ -628,6 +725,226 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-sm);
+  }
+}
+
+/* ===== Gardencore 全站统一房间角落导览 & 底部穿行罗盘 ===== */
+.room-corner-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 80;
+  padding: clamp(1rem, 2.5vh, 1.75rem) clamp(1.25rem, 4vw, 3.25rem);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  pointer-events: none;
+}
+
+.room-corner-left,
+.room-corner-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  pointer-events: auto;
+}
+
+.room-brand-seal {
+  font-family: var(--font-display, 'Cormorant Garamond', serif);
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #f6f0e4;
+  text-decoration: none;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(18, 27, 19, 0.72);
+  border: 1px solid rgba(213, 178, 120, 0.28);
+  backdrop-filter: blur(10px);
+  transition: border-color 200ms ease, transform 200ms ease;
+}
+
+.room-brand-seal:hover {
+  border-color: #d5b278;
+  transform: translateY(-1px);
+}
+
+.room-plaque {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.36rem 0.85rem;
+  border-radius: 999px;
+  background: rgba(18, 27, 19, 0.68);
+  border: 1px solid rgba(244, 239, 230, 0.16);
+  backdrop-filter: blur(10px);
+  color: #ebe2d0;
+  font-size: 0.75rem;
+}
+
+.room-plaque-code {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  color: #d5b278;
+}
+
+.room-plaque-name {
+  font-family: var(--font-sans);
+  letter-spacing: 0.04em;
+  opacity: 0.9;
+}
+
+.room-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 2px;
+  border: 1px solid rgba(213, 178, 120, 0.32);
+  background: rgba(20, 29, 21, 0.78);
+  color: #f4efe6;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.room-tool-btn:hover {
+  border-color: #d5b278;
+  background: rgba(34, 48, 35, 0.9);
+  transform: translateY(-1px);
+}
+
+.room-tool-btn.is-active {
+  background: #f4efe6;
+  color: #182318;
+  border-color: #f4efe6;
+}
+
+.room-tool-btn--cli {
+  font-weight: 600;
+}
+
+.room-tool-btn--brass {
+  background: #d5b278;
+  border-color: #d5b278;
+  color: #162017;
+  font-weight: 600;
+}
+
+.room-tool-btn--brass:hover {
+  background: #e5c690;
+  color: #162017;
+}
+
+.room-sound-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+
+.room-sound-bars i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  background: currentColor;
+}
+
+.room-tool-btn.is-active .room-sound-bars i:nth-child(1) {
+  animation: room-eq 0.9s ease-in-out infinite alternate;
+}
+.room-tool-btn.is-active .room-sound-bars i:nth-child(2) {
+  animation: room-eq 0.65s ease-in-out 0.2s infinite alternate;
+}
+.room-tool-btn.is-active .room-sound-bars i:nth-child(3) {
+  animation: room-eq 1.1s ease-in-out 0.35s infinite alternate;
+}
+
+@keyframes room-eq {
+  from { height: 3px; }
+  to { height: 10px; }
+}
+
+.garden-room-compass {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 1.1rem;
+  z-index: 75;
+  display: flex;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  pointer-events: none;
+}
+
+.compass-dock {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(18, 27, 19, 0.84);
+  border: 1px solid rgba(213, 178, 120, 0.3);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(6, 12, 8, 0.48);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.compass-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.32rem;
+  padding: 0.42rem 0.82rem;
+  border-radius: 999px;
+  text-decoration: none;
+  color: rgba(244, 239, 230, 0.76);
+  white-space: nowrap;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.compass-item:hover {
+  color: #f8f3e8;
+  background: rgba(244, 239, 230, 0.1);
+}
+
+.compass-item.is-here {
+  background: #f4efe6;
+  color: #182318;
+}
+
+.compass-cn {
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.compass-en {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.68;
+}
+
+@media (max-width: 767px) {
+  .room-plaque {
+    display: none;
+  }
+
+  .compass-en {
+    display: none;
+  }
+
+  .compass-item {
+    padding: 0.38rem 0.68rem;
   }
 }
 </style>

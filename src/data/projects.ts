@@ -54,6 +54,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
       '纯享暗黑极简排版与流畅动画',
       '拟态磨砂视窗 Zen Terminal',
     ],
+    metrics: '首屏载荷 9.6MB → 0.4MB (-90%) · 原生 WebGL2 GLSL 60fps · 22+ 单测与 Playwright E2E',
   },
   {
     id: 'personal-agent',
@@ -74,6 +75,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
       '支持 Tool Calling 智能工具调度',
       '严格的本地文件与权限安全控制',
     ],
+    metrics: 'Local-first 零云端泄露 · 细粒度工具权限门禁 · Electron + Python 双进程 IPC',
   },
   {
     id: 'saki-flow',
@@ -95,6 +97,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
       'Pinia 全局复杂状态管理',
       '现代化流程编排可视化操作',
     ],
+    metrics: '可视化 DAG 节点流编排 · Monaco 语义编辑集成 · 响应式状态与实时执行追踪',
   },
   {
     id: 'saki-vault',
@@ -116,13 +119,14 @@ export const PROJECTS_DATA: ProjectItem[] = [
       '现代化的追番管理与数据追踪',
       '极致丝滑的前端交互体验',
     ],
+    metrics: 'Electron 跨平台桌面封装 · Bangumi 元数据聚合 · 毫秒级本地过滤检索',
   },
   {
     id: 'rag-demo',
     title: 'RAG_DEMO',
     subtitle: 'Retrieval-Augmented Generation',
     description:
-      'Python 기반의 RAG (Retrieval-Augmented Generation) 演示与学习项目，探索大模型知识库构建与本地向量检索。',
+      '基于 Python 构建的 RAG（检索增强生成）原型工程，探索文档语义切片、本地向量索引与大模型召回重排链路。',
     category: 'tool',
     tags: ['Python', 'RAG', 'LLM', 'AI'],
     featured: false,
@@ -135,5 +139,6 @@ export const PROJECTS_DATA: ProjectItem[] = [
       '本地化文档向量化与相似度匹配',
       '极简的交互与测试用例验证',
     ],
+    metrics: '文档 Chunking + 余弦相似度检索 · 端到端召回验证基准',
   },
 ]

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError, fetchPost, type PostDetail as PostDetailData } from '@/api/posts'
 import { estimateReadingMinutes, renderMarkdown } from '@/markdown'
 import { scrollToElement } from '@/lib/smoothScroll'
+import { soundscape } from '@/lib/soundscape'
 import { useCountUp } from '@/utils/countUp'
 
 /**
@@ -16,6 +17,23 @@ const post = ref<PostDetailData | null>(null)
 const status = ref<'loading' | 'ready' | 'error' | 'not-found'>('loading')
 const contentEl = ref<HTMLElement | null>(null)
 const activeHeading = ref('')
+const folioPaperMode = ref(true)
+const readProgress = ref(0)
+
+function toggleFolioPaper() {
+  folioPaperMode.value = !folioPaperMode.value
+  soundscape.playPageTurn()
+}
+
+let onScrollProgress: (() => void) | null = null
+onMounted(() => {
+  onScrollProgress = () => {
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+    readProgress.value = Math.max(0, Math.min(1, window.scrollY / max))
+  }
+  window.addEventListener('scroll', onScrollProgress, { passive: true })
+  onScrollProgress()
+})
 
 const renderedContent = computed(() => (post.value ? renderMarkdown(post.value.content) : ''))
 const readingMinutes = computed(() => (post.value ? estimateReadingMinutes(post.value.content) : 0))
@@ -60,7 +78,10 @@ watch(renderedContent, async () => {
   }
 })
 
-onBeforeUnmount(() => headingObserver?.disconnect())
+onBeforeUnmount(() => {
+  headingObserver?.disconnect()
+  if (onScrollProgress) window.removeEventListener('scroll', onScrollProgress)
+})
 
 function scrollToHeading(id: string) {
   const el = document.getElementById(id)
@@ -133,6 +154,16 @@ watch(() => route.params.id, load, { immediate: true })
               </span>
             </div>
 
+            <button
+              type="button"
+              class="folio-mode-toggle"
+              :class="{ 'is-paper': folioPaperMode }"
+              :aria-pressed="folioPaperMode"
+              @click="toggleFolioPaper"
+            >
+              <span>{{ folioPaperMode ? '🌙 切换极夜护眼' : '📖 切回纸本手记' }}</span>
+            </button>
+
             <!-- 目录索引 (Toc) -->
             <nav v-if="toc.length > 0" v-reveal="1" class="toc" aria-label="文章目录">
               <strong class="toc-title">目录</strong>
@@ -157,7 +188,14 @@ watch(() => route.params.id, load, { immediate: true })
         </aside>
 
         <!-- 正文阅读主轴 (Right Main) -->
-        <main class="reader-main">
+        <main class="reader-main" :class="{ 'is-folio-paper': folioPaperMode }">
+          <!-- Crimson Silk Bookmark Ribbon tracking scroll progress -->
+          <div
+            v-if="folioPaperMode"
+            class="silk-ribbon"
+            :style="{ height: `${Math.round(52 + readProgress * 120)}px` }"
+            aria-hidden="true"
+          />
           <header class="post-header">
             <div class="header-tags">
               <span v-if="post.category" class="cat-badge">{{ post.category.name }}</span>
@@ -270,28 +308,30 @@ watch(() => route.params.id, load, { immediate: true })
 
 .rail-sticky {
   position: sticky;
-  top: calc(var(--space-3xl) + var(--space-md));
+  top: 5.75rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  padding: var(--space-md);
-  background: var(--color-surface);
-  backdrop-filter: var(--backdrop-blur);
-  -webkit-backdrop-filter: var(--backdrop-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  background: rgba(20, 29, 21, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(213, 178, 120, 0.3);
+  border-radius: 6px;
+  color: #f4efe6;
 }
 
 .rail-back {
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   letter-spacing: 0.1em;
-  color: var(--color-text-muted);
+  color: #d5b278;
+  text-decoration: none;
   transition: color var(--dur-fast) ease;
 }
 
 .rail-back:hover {
-  color: var(--color-accent);
+  color: #f8f3e8;
 }
 
 .reading-meta {
@@ -720,5 +760,99 @@ watch(() => route.params.id, load, { immediate: true })
   .post-neighbors {
     grid-template-columns: 1fr;
   }
+}
+
+/* Tactile Cotton-Paper Field Notebook Surface + Crimson Silk Bookmark */
+.folio-mode-toggle {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 200ms ease, color 200ms ease, background-color 200ms ease;
+}
+
+.folio-mode-toggle:hover,
+.folio-mode-toggle.is-paper {
+  border-color: #c8a97e;
+  color: #f4dfba;
+  background: rgba(200, 169, 126, 0.14);
+}
+
+.reader-main.is-folio-paper {
+  position: relative;
+  padding: clamp(2rem, 4vw, 3.5rem);
+  border-radius: 6px;
+  border: 1px solid #d7cab2;
+  border-left: 7px solid #354634;
+  background:
+    linear-gradient(180deg, rgba(255, 252, 245, 0.96), rgba(244, 237, 224, 0.97));
+  color: #1f281f;
+  box-shadow:
+    0 24px 64px rgba(8, 12, 10, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  transition: background 320ms ease, color 320ms ease, padding 320ms ease;
+}
+
+.reader-main.is-folio-paper .post-title {
+  color: #162017;
+}
+
+.reader-main.is-folio-paper .post-meta,
+.reader-main.is-folio-paper .tag-badge {
+  color: #5b6659;
+}
+
+.reader-main.is-folio-paper .cat-badge {
+  background: rgba(45, 62, 44, 0.12);
+  color: #2c432b;
+}
+
+.reader-main.is-folio-paper .post-content {
+  color: #243024;
+  --code-kw: #1d4ed8;
+  --code-str: #047857;
+  --code-num: #b45309;
+  --code-fn: #1e40af;
+  --code-dec: #6d28d9;
+  --code-cmt: #748073;
+}
+
+.reader-main.is-folio-paper :deep(.post-content h2) {
+  border-bottom-color: rgba(45, 62, 44, 0.18);
+  color: #162017;
+}
+
+.reader-main.is-folio-paper :deep(.post-content blockquote) {
+  background: rgba(226, 215, 196, 0.45);
+  border-left-color: #9e4b42;
+  color: #3b463a;
+}
+
+.reader-main.is-folio-paper .neighbor {
+  background: rgba(235, 227, 211, 0.72);
+  border-color: #cfc0a6;
+}
+
+.reader-main.is-folio-paper .neighbor-title {
+  color: #182318;
+}
+
+.silk-ribbon {
+  position: absolute;
+  top: -1px;
+  right: 2.25rem;
+  width: 18px;
+  background: linear-gradient(90deg, #8b332d, #b3473f 55%, #7e2b26);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%);
+  box-shadow: 0 6px 14px rgba(64, 18, 14, 0.35);
+  transition: height 120ms linear;
+  pointer-events: none;
 }
 </style>

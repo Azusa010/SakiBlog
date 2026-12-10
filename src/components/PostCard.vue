@@ -66,16 +66,17 @@ defineProps<{
   position: relative;
   margin-bottom: var(--space-md);
   padding: var(--space-md) var(--space-lg);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  backdrop-filter: var(--backdrop-blur);
-  -webkit-backdrop-filter: var(--backdrop-blur);
-  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: linear-gradient(175deg, rgba(248, 243, 234, 0.96), rgba(238, 230, 214, 0.94));
+  border: 1px solid #cbbba0;
+  border-left: 5px solid #2b3c2a;
+  color: #182318;
   transition:
     transform var(--dur-base) var(--ease-out),
     border-color var(--dur-base) ease,
     box-shadow var(--dur-base) ease;
   overflow: hidden;
+  box-shadow: 0 12px 32px rgba(8, 14, 10, 0.28);
 }
 
 .card-glass {
@@ -84,7 +85,7 @@ defineProps<{
   pointer-events: none;
   background: radial-gradient(
     280px circle at var(--px, 50%) var(--py, 50%),
-    var(--color-accent-glow),
+    rgba(213, 178, 120, 0.22),
     transparent 70%
   );
   opacity: 0;
@@ -93,27 +94,22 @@ defineProps<{
 
 .post-card:hover {
   transform: translateY(-3px);
-  border-color: var(--color-border-glow);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  border-color: #9e4b42;
+  box-shadow: 0 18px 40px rgba(8, 14, 10, 0.38);
 }
 
 .post-card:hover .card-glass {
   opacity: 1;
 }
 
-/* 高光旗舰文章:具有更宽广的气场 */
+/* 首张索引卡略加重装帧边 */
 .post-card.is-featured {
   padding: var(--space-lg) var(--space-xl);
-  border-color: var(--color-border-glow);
-  background: linear-gradient(
-    135deg,
-    rgba(212, 163, 115, 0.08) 0%,
-    var(--color-surface) 60%
-  );
+  border-left-color: #9e4b42;
 }
 
 .post-card.is-featured .post-title {
-  font-size: clamp(1.3rem, 2.4vw, 1.75rem);
+  font-size: clamp(1.35rem, 2.4vw, 1.8rem);
 }
 
 .post-content {
@@ -129,42 +125,43 @@ defineProps<{
   align-items: center;
   gap: var(--space-xs);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.16em;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
 }
 
 .post-no {
-  color: var(--color-accent);
-  font-weight: 500;
+  color: #8b7653;
+  font-weight: 600;
 }
 
 .post-category {
-  padding: 1px var(--space-2xs);
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--color-code-frost);
+  padding: 1px 0.45rem;
+  border: 1px solid rgba(158, 75, 66, 0.35);
+  background: rgba(158, 75, 66, 0.08);
+  color: #8c3f37;
 }
 
 .post-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.15rem, 1.8vw, 1.35rem);
-  font-weight: 500;
-  line-height: 1.35;
+  font-size: clamp(1.2rem, 1.9vw, 1.45rem);
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .post-title a {
-  color: var(--color-text);
+  color: #162017;
+  text-decoration: none;
   transition: color var(--dur-fast) ease;
 }
 
 .post-title a:hover {
-  color: var(--color-accent-high);
+  color: #9e4b42;
 }
 
 .post-summary {
   margin: var(--space-3xs) 0 0;
-  color: var(--color-text-muted);
+  color: #465445;
   font-size: 0.925rem;
   line-height: 1.65;
   display: -webkit-box;
@@ -180,10 +177,10 @@ defineProps<{
   gap: var(--space-sm);
   margin-top: var(--space-xs);
   padding-top: var(--space-xs);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px dashed rgba(56, 70, 54, 0.2);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--color-text-dim);
+  font-size: 0.74rem;
+  color: #647161;
 }
 
 .post-date {
@@ -198,16 +195,17 @@ defineProps<{
 }
 
 .tag-chip {
-  color: var(--color-text-muted);
+  color: #536051;
 }
 
 .post-arrow {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3xs);
-  color: var(--color-accent);
-  font-size: 0.75rem;
+  color: #182318;
+  font-size: 0.74rem;
   letter-spacing: 0.1em;
+  text-decoration: none;
   transition:
     transform var(--dur-fast) var(--ease-out),
     color var(--dur-fast) ease;
@@ -220,7 +218,7 @@ defineProps<{
 }
 
 .post-card:hover .post-arrow {
-  color: var(--color-accent-high);
+  color: #9e4b42;
 }
 
 .post-card:hover .arrow-icon {

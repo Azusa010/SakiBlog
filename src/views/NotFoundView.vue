@@ -2,8 +2,8 @@
 import { RouterLink, useRoute } from 'vue-router'
 
 /**
- * 404 = 飞机失联:雾中半沉的飞机 + SIGNAL LOST 遥测 + 航线跑马灯。
- * 文案保持 e2e 断言所依赖的「页面不存在」「返回首页」。
+ * 404 = 铁门外的晨雾迷径 (ROOM I · Beyond the Garden Gate):
+ * 文案保留 e2e 断言所依赖的「页面不存在」「返回首页」。
  */
 const route = useRoute()
 </script>
@@ -13,28 +13,25 @@ const route = useRoute()
     <div class="nf-fog nf-fog-a" aria-hidden="true"></div>
     <div class="nf-fog nf-fog-b" aria-hidden="true"></div>
 
-    <svg class="nf-plane" viewBox="0 0 220 120" aria-hidden="true">
-      <path
-        d="M8 96 C 70 78 130 48 178 26"
-        fill="none"
-        stroke="currentColor"
-        stroke-opacity="0.3"
-        stroke-width="1"
-        stroke-dasharray="3 9"
-      />
-      <path d="M182 24 L214 12 L196 40 L188 30 Z" fill="currentColor" />
-    </svg>
+    <div class="nf-plaque">
+      <span class="nf-kicker">ROOM I · BEYOND THE GARDEN GATE · 迷雾小径</span>
 
-    <h1>页面不存在</h1>
-    <p class="nf-telemetry">SIGNAL LOST /// 航线 {{ route.fullPath }} 未在航图上</p>
-    <p class="nf-desc">你访问的地址没有对应的页面,飞机在这里失联了。</p>
-    <RouterLink class="nf-home" to="/">返回首页</RouterLink>
+      <svg class="nf-plane" viewBox="0 0 220 120" aria-hidden="true">
+        <path
+          d="M8 96 C 70 78 130 48 178 26"
+          fill="none"
+          stroke="currentColor"
+          stroke-opacity="0.35"
+          stroke-width="1.2"
+          stroke-dasharray="3 8"
+        />
+        <path d="M182 24 L214 12 L196 40 L188 30 Z" fill="currentColor" />
+      </svg>
 
-    <div class="nf-marquee" aria-hidden="true">
-      <div class="nf-marquee-track">
-        <span>SIGNAL LOST /// 返回航线 /// SIGNAL LOST /// 返回航线 ///&nbsp;</span>
-        <span>SIGNAL LOST /// 返回航线 /// SIGNAL LOST /// 返回航线 ///&nbsp;</span>
-      </div>
+      <h1 class="nf-title">页面不存在</h1>
+      <p class="nf-telemetry">SIGNAL LOST /// 坐标 {{ route.fullPath }} 在花园围墙之外</p>
+      <p class="nf-desc">纸鸢飞进了铁门外的晨雾里，这里没有对应的房间。推开铁门回到植物园吧。</p>
+      <RouterLink class="nf-home" to="/">返回首页 · 推开铁门</RouterLink>
     </div>
   </section>
 </template>
@@ -42,40 +39,106 @@ const route = useRoute()
 <style scoped>
 .nf {
   position: relative;
-  min-height: 62vh;
+  min-height: 68vh;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: var(--space-12) 0;
+  padding: 2rem 1rem;
   overflow: clip;
 }
 
+.nf-plaque {
+  position: relative;
+  z-index: 2;
+  max-width: 34rem;
+  padding: clamp(2rem, 5vw, 3.25rem);
+  border-radius: 10px;
+  border: 1px solid rgba(213, 178, 120, 0.36);
+  background: rgba(18, 27, 19, 0.82);
+  backdrop-filter: blur(16px);
+  color: #f6f0e4;
+  box-shadow: 0 28px 72px rgba(6, 12, 8, 0.5);
+}
+
+.nf-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  color: #d5b278;
+  margin-bottom: 0.75rem;
+}
+
 .nf-plane {
-  width: clamp(150px, 18vw, 230px);
-  color: var(--color-text);
-  opacity: 0.85;
-  transform: rotate(14deg) translateY(6px);
-  margin-bottom: calc(-1 * var(--space-6));
+  width: clamp(130px, 16vw, 190px);
+  color: #f4efe6;
+  opacity: 0.88;
+  transform: rotate(10deg);
+  margin: 0 auto -0.5rem;
+}
+
+.nf-title {
+  margin: 0.5rem 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 5vw, 3.4rem);
+  font-weight: 500;
+  color: #f8f3e8;
+}
+
+.nf-telemetry {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  color: #d5b278;
+  margin-bottom: 0.75rem;
+}
+
+.nf-desc {
+  color: rgba(244, 239, 230, 0.78);
+  font-size: 0.94rem;
+  line-height: 1.7;
+  margin-bottom: 1.75rem;
+}
+
+.nf-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 1.5rem;
+  border-radius: 2px;
+  border: 1px solid #f4efe6;
+  background: #f4efe6;
+  color: #182318;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  text-decoration: none;
+  transition: transform 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.nf-home:hover {
+  transform: translateY(-2px);
+  background: #d5b278;
+  border-color: #d5b278;
 }
 
 .nf-fog {
   position: absolute;
   left: -10%;
   right: -10%;
-  height: 46%;
-  bottom: 8%;
+  height: 50%;
+  bottom: 4%;
   pointer-events: none;
-  filter: blur(6px);
+  filter: blur(18px);
 }
 
 .nf-fog-a {
-  background: radial-gradient(60% 80% at 30% 60%, var(--color-surface), transparent 70%);
+  background: radial-gradient(60% 80% at 30% 60%, rgba(244, 239, 230, 0.14), transparent 70%);
 }
 
 .nf-fog-b {
-  background: radial-gradient(70% 90% at 74% 45%, var(--color-surface), transparent 72%);
+  background: radial-gradient(70% 90% at 74% 45%, rgba(213, 178, 120, 0.12), transparent 72%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -89,76 +152,7 @@ const route = useRoute()
 }
 
 @keyframes fog-drift {
-  from {
-    transform: translateX(-4%);
-  }
-
-  to {
-    transform: translateX(5%);
-  }
-}
-
-.nf-telemetry {
-  color: var(--color-accent);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.28em;
-}
-
-.nf-desc {
-  color: var(--color-text-muted);
-}
-
-.nf-home {
-  display: inline-block;
-  margin-top: var(--space-4);
-  padding-bottom: var(--space-1);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  letter-spacing: 0.22em;
-}
-
-.nf-home:hover {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
-}
-
-/* 航线跑马灯:全站仅此一条 */
-.nf-marquee {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  overflow: hidden;
-  border-top: 1px solid var(--color-border);
-  padding: var(--space-2) 0;
-}
-
-.nf-marquee-track {
-  display: flex;
-  width: max-content;
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.3em;
-  white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .nf-marquee-track {
-    animation: nf-marquee 16s linear infinite;
-  }
-
-  .nf-marquee:hover .nf-marquee-track {
-    animation-play-state: paused;
-  }
-}
-
-@keyframes nf-marquee {
-  to {
-    transform: translateX(-50%);
-  }
+  from { transform: translateX(-3%); }
+  to { transform: translateX(3%); }
 }
 </style>

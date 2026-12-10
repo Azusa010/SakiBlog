@@ -3,11 +3,10 @@
  * 这里在应用挂载前(入口脚本已下载完,不会和它抢带宽)把首屏要用到的东西提前拉进缓存。
  */
 
-// 首页首屏大图。放在 public/ 下用稳定路径,让 <img srcset> 与预取引用同一批候选;
-// 浏览器按同一套 sizes 规则选出的 URL 一致,预取的结果才会被 <img> 直接复用。
-export const HERO_SRCSET =
-  '/images/hero-road-800.webp 800w, /images/hero-road-1200.webp 1200w, /images/hero-road-1600.webp 1600w'
-export const HERO_SIZES = '(min-width: 768px) 58vw, 100vw'
+// 首页首屏大图。放在 public/layers/ 下用稳定路径,让 <img> 与预取引用同一候选。
+export const HERO_COVER_IMAGE = '/layers/s1-scene-3840.webp'
+export const HERO_SRCSET = `${HERO_COVER_IMAGE} 3840w`
+export const HERO_SIZES = '100vw'
 
 // 首屏用到的四个字体文件(latin 子集),必须与 public/fonts/fonts.css 一致,由 preload.spec.ts 把关。
 export const CRITICAL_FONTS = [
@@ -25,14 +24,13 @@ function preload(attrs: Record<string, string>): void {
 }
 
 /**
- * LCP 图比静态站晚一个脚本执行周期才发请求;用相同的 srcset/sizes 预取,把这段等待从关键路径上去掉。
+ * LCP 图比静态站晚一个脚本执行周期才发请求;用相同的资源地址预取,把这段等待从关键路径上去掉。
  */
 export function preloadHeroImage(): void {
   preload({
     as: 'image',
     fetchpriority: 'high',
-    imagesrcset: HERO_SRCSET,
-    imagesizes: HERO_SIZES,
+    href: HERO_COVER_IMAGE,
   })
 }
 

@@ -103,6 +103,21 @@
   --z-cursor: 90;
   --z-modal: 100;
   --z-toast: 110;
+
+  /* Gardencore 全站统一物理材质令牌 (象牙棉纸 × 苔藓深林 × 黄铜印章) */
+  --garden-bg: #161f16;
+  --garden-paper: #f6f0e4;
+  --garden-paper-soft: rgba(246, 240, 228, 0.94);
+  --garden-paper-deep: #ebe2d0;
+  --garden-ink: #182318;
+  --garden-ink-muted: #4b5848;
+  --garden-ink-soft: #6a7566;
+  --garden-moss: #233223;
+  --garden-moss-glass: rgba(20, 29, 21, 0.82);
+  --garden-brass: #d5b278;
+  --garden-terracotta: #9e4b42;
+  --garden-line: rgba(56, 70, 54, 0.18);
+  --garden-line-light: rgba(244, 239, 230, 0.22);
 }
 
 :root[data-theme='light'] {
@@ -480,6 +495,17 @@ html.cursor-fx [aria-disabled='true'] {
   cursor: not-allowed !important;
 }
 
+/* 旧版不支持 Popover API 的浏览器兜底：原生 <dialog open> 进入 Top Layer 时恢复系统指针 */
+html.cursor-fx-dialog-fallback dialog[open],
+html.cursor-fx-dialog-fallback dialog[open] * {
+  cursor: auto !important;
+}
+
+html.cursor-fx-dialog-fallback dialog[open] a,
+html.cursor-fx-dialog-fallback dialog[open] button {
+  cursor: pointer !important;
+}
+
 /* View Transition 圆形扩散接管 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -534,4 +560,15 @@ button:active {
 html {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
+}
+
+/* Blueprint Inspect Mode: reveal architectural structure guides */
+:root[data-world-inspect='on'] main section,
+:root[data-world-inspect='on'] main article,
+:root[data-world-inspect='on'] main header,
+:root[data-world-inspect='on'] .beat-copy,
+:root[data-world-inspect='on'] .port-item,
+:root[data-world-inspect='on'] .post-card {
+  outline: 1px dashed rgba(125, 211, 252, 0.45);
+  outline-offset: 4px;
 }

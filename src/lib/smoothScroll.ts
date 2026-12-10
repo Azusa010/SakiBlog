@@ -10,10 +10,21 @@ let lenis: Lenis | null = null
 
 export function initSmoothScroll(): void {
   if (lenis) return
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('screenshot') || params.has('p') || params.has('reducedMotion')) {
+      return
+    }
+  }
   if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return
   }
-  lenis = new Lenis({ autoRaf: true })
+  lenis = new Lenis({
+    autoRaf: true,
+    lerp: 0.085,
+    wheelMultiplier: 0.95,
+    smoothWheel: true,
+  })
 }
 
 export function scrollToTop(): void {
@@ -21,6 +32,19 @@ export function scrollToTop(): void {
     lenis.scrollTo(0, { duration: 1.2 })
   } else {
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+export function scrollToTopImmediate(): void {
+  if (lenis) {
+    lenis.scrollTo(0, { immediate: true, force: true })
+  }
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    try {
+      window.scrollTo(0, 0)
+    } catch {
+      /* JSDOM 等测试环境未实现 scrollTo 时忽略 */
+    }
   }
 }
 

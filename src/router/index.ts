@@ -1,6 +1,8 @@
 import { nextTick, ref } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { hasRouteCurtain, runRouteCurtain, shouldUseRouteCurtain } from '@/lib/routeCurtain'
+import { scrollToTopImmediate } from '@/lib/smoothScroll'
 
 /**
  * Route table for the public site.
@@ -138,109 +140,65 @@ router.beforeEach(async (to) => {
   return true
 })
 
-// ---------- 路由过渡编排(项目定位:前端设计展示) ----------
-// - 进入文章/作品详情:共享元素形变(列表或首页索引里的标题、作品图片飞成详情页的标题与主图)
-// - 其余导航:新视图从右向左擦入(纸飞机的航线飞行由 PlaneSprite 完成)
-// 不支持 VT 或 prefers-reduced-motion 时全部退化为普通导航。
-
-type VTDocument = Document & {
-  startViewTransition?: (callback: () => void | Promise<void>) => {
-    ready: Promise<void>
-    finished: Promise<void>
-  }
-}
-
-function supportsViewTransition(): boolean {
-  if (typeof document === 'undefined') return false
-  const doc = document as VTDocument
-  if (typeof doc.startViewTransition !== 'function') return false
-  return !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-}
-
-/** 目标页上的共享元素(渲染出来才有名字):等它出现再拍新快照,否则飞到一半就没了 */
-function sharedTarget(path: string): string | null {
-  if (/^\/posts\/\d+$/.test(path)) return 'h1.post-title'
-  if (/^\/projects\/[^/]+$/.test(path)) return '.project-media'
-  return null
-}
-
-/*
- * 只能用定时器轮询,不能用 requestAnimationFrame:View Transition 的回调执行期间浏览器不出帧,
- * rAF 永远不会被调用,回调会一直挂到浏览器 4 秒超时把它中止。
- */
-function waitForElement(selector: string | null, timeout = 700): Promise<void> {
-  if (!selector || document.querySelector(selector)) return Promise.resolve()
-  return new Promise((resolve) => {
-    const start = performance.now()
-    const timer = window.setInterval(() => {
-      if (document.querySelector(selector) || performance.now() - start > timeout) {
-        window.clearInterval(timer)
-        resolve()
-      }
-    }, 30)
-  })
-}
+// ---------- 路由过渡编排(Monument 灵魂温室双层斜切幕布) ----------
+// 公共房间路由切换走 Option A 折刃斜切幕布:
+// 1. 黄铜底刃与深苔藓前景错峰 68ms 斜切封屏,Canvas 实时绘制弯折温室锻铁线
+// 2. 彻底封屏后静默完成异步路由加载、挂载、滚顶与焦点转移
+// 3. 错峰剥离退场,零闪屏/零穿帮;后台端、截图模式及单测环境走普通导航。
 
 /**
- * View Transition 导航进行中。App.vue 据此让路由切换不做 CSS 等待:
- * 原有的"先退场再入场"过渡靠出帧推进,同样会在过渡回调里卡住,新页面就进不了快照。
+ * 幕布路由导航进行中。App.vue 据此让 Vue <Transition> 立即放行,避免双重动画叠架。
  */
 export const vtNavigating = ref(false)
 
 const originalPush = router.push.bind(router)
-let vtBusy = false
+let activeCurtainCount = 0
 
-async function transitionTo(to: Parameters<typeof originalPush>[0], shared: boolean): Promise<void> {
-  vtNavigating.value = true
-  // 标记在 <html> 上,便于调试与端到端测试观察
-  document.documentElement.classList.add('vt-nav')
-  try {
-    const transition = (document as VTDocument).startViewTransition!(async () => {
-      await originalPush(to)
-      await nextTick()
-      await waitForElement(sharedTarget(router.currentRoute.value.path))
-    })
-    if (!shared) {
-      transition.ready
-        .then(() => {
-          document.documentElement.animate(
-            { clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'] },
-            { duration: 450, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
-          )
-        })
-        .catch(() => {})
-    }
-    await transition.finished.catch(() => {})
-  } finally {
-    vtNavigating.value = false
-    document.documentElement.classList.remove('vt-nav')
+function routeProgrammaticFocus(): void {
+  if (typeof document === 'undefined') return
+  const target =
+    (document.querySelector('main h1') as HTMLElement | null) ??
+    (document.querySelector('main') as HTMLElement | null)
+  if (!target || typeof target.focus !== 'function') return
+  if (!target.hasAttribute('tabindex') && target.tagName !== 'A' && target.tagName !== 'BUTTON') {
+    target.setAttribute('tabindex', '-1')
   }
+  target.focus({ preventScroll: true })
 }
 
 router.push = async function pushWithTransition(to) {
-  if (vtBusy || !supportsViewTransition()) {
-    return originalPush(to)
-  }
   const target = router.resolve(to)
   const from = router.currentRoute.value
-  // 同页重复导航直接走原逻辑
+
   if (target.path === from.path && target.query && JSON.stringify(target.query) === JSON.stringify(from.query)) {
     return originalPush(to)
   }
 
-  if (sharedTarget(target.path)) {
-    // 共享元素形变:新旧页面都渲染同名元素,浏览器自动完成飞入/飞出
-    await transitionTo(to, true)
-    return
+  if (!hasRouteCurtain() || !shouldUseRouteCurtain(from.path, target.path)) {
+    return originalPush(to)
   }
 
-  // 其余导航:擦入过渡
-  vtBusy = true
+  let pushResult: Awaited<ReturnType<typeof originalPush>>
+  activeCurtainCount++
+  vtNavigating.value = true
+  document.documentElement.classList.add('vt-nav')
+
   try {
-    await transitionTo(to, false)
+    await runRouteCurtain(from.path, target.path, async () => {
+      pushResult = await originalPush(to)
+      await nextTick()
+      scrollToTopImmediate()
+      routeProgrammaticFocus()
+    })
   } finally {
-    vtBusy = false
+    activeCurtainCount = Math.max(0, activeCurtainCount - 1)
+    if (activeCurtainCount === 0) {
+      vtNavigating.value = false
+      document.documentElement.classList.remove('vt-nav')
+    }
   }
+
+  return pushResult
 } as typeof router.push
 
 export default router

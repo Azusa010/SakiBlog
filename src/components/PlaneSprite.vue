@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useWorldStore } from '@/stores/world'
 
 /**
  * 纸鸢微航标 (Origami Waypoint Insignia):
@@ -19,11 +20,13 @@ const PERCHES: Record<string, { x: string; y: string; rotate: number }> = {
 }
 
 const route = useRoute()
+const world = useWorldStore()
 const pos = ref({ left: '82%', top: '16%', transform: 'rotate(-6deg)' })
 const noTrans = ref(false)
 const visible = ref(false)
 
 const onHome = computed(() => route.name === 'home')
+const bobDuration = computed(() => `${Math.max(1.4, 7.5 - world.wind * 0.55).toFixed(2)}s`)
 
 watch(
   () => route.name,
@@ -53,7 +56,7 @@ watch(
   <div
     class="plane-sprite"
     :class="{ 'sprite-hidden': onHome, 'no-trans': noTrans, landed: visible }"
-    :style="pos"
+    :style="{ ...pos, '--plane-bob-dur': bobDuration }"
     aria-hidden="true"
   >
     <svg viewBox="0 0 120 70">
@@ -105,7 +108,7 @@ watch(
 
 @media (prefers-reduced-motion: no-preference) {
   .plane-sprite svg {
-    animation: sprite-bob 7s ease-in-out infinite alternate;
+    animation: sprite-bob var(--plane-bob-dur, 7s) ease-in-out infinite alternate;
   }
 }
 

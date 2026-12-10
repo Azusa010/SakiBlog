@@ -2,8 +2,9 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { fetchCategories, type CategoryWithCount } from '@/api/posts'
+import { soundscape } from '@/lib/soundscape'
 
-/** 分类集合页(SRS FR-CATEGORY-001): 禅意终端分类矩阵。 */
+/** 分类集合页(SRS FR-CATEGORY-001): 标本室木质档案抽屉柜。 */
 const categories = ref<CategoryWithCount[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 
@@ -21,39 +22,50 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="taxonomy-page">
-    <div class="page-head">
-      <div class="terminal-meta">
-        <span class="badge">[TAXONOMY · DIRECTORY]</span>
-        <span class="path">~/categories/</span>
+  <div class="cabinet-page">
+    <header class="cabinet-head">
+      <div>
+        <span class="cabinet-kicker">ROOM III · ARCHIVE CABINET · 标本室木质抽屉柜</span>
+        <h1 class="cabinet-title">全域分类</h1>
+        <p class="cabinet-sub">拉开任一只带铜牌插卡的档案抽屉，取出对应主题的笔记卷宗。</p>
       </div>
-      <h1 class="page-title">全域分类</h1>
-      <p class="page-subtitle">按主题归整的知识脉络与思维版图。</p>
+      <RouterLink to="/tags" class="cabinet-switch" @click="soundscape.playPageTurn()">
+        切换至植物吊牌墙 →
+      </RouterLink>
+    </header>
+
+    <div v-if="status === 'loading'" class="cabinet-state">
+      <div class="state-spinner" aria-hidden="true" />
+      <p>正在整理抽屉编号…</p>
     </div>
 
-    <div v-if="status === 'loading'" class="state-box">
-      <div class="state-spinner" aria-hidden="true"></div>
-      <p>正在展开分类脉络…</p>
-    </div>
-
-    <div v-else-if="status === 'error'" class="state-box error">
+    <div v-else-if="status === 'error'" class="cabinet-state">
       <p>分类加载失败，请稍后重试。</p>
       <button type="button" class="retry-btn" @click="load">重试</button>
     </div>
 
-    <div v-else-if="categories.length === 0" class="state-box">
+    <div v-else-if="categories.length === 0" class="cabinet-state">
       <p>还没有任何分类。</p>
     </div>
 
-    <ul v-else class="taxonomy-list">
+    <ul v-else class="drawer-grid">
       <li v-for="(category, index) in categories" :key="category.id" v-reveal="index">
-        <RouterLink :to="`/categories/${category.id}`" class="taxonomy-card">
-          <div class="card-head">
-            <span class="cat-idx">0{{ index + 1 }}</span>
-            <span class="count">{{ category.article_count }} 篇</span>
+        <RouterLink
+          :to="`/categories/${category.id}`"
+          class="wood-drawer"
+          @click="soundscape.playShutterSlide()"
+        >
+          <div class="drawer-brass-frame">
+            <span class="drawer-no">DRAWER {{ String(index + 1).padStart(2, '0') }}</span>
+            <strong class="drawer-name">{{ category.name }}</strong>
+            <span class="drawer-count">{{ category.article_count }} 卷存档</span>
           </div>
-          <span class="cat-name">{{ category.name }}</span>
-          <span class="cat-arrow" aria-hidden="true">进入目录 →</span>
+          <div class="drawer-handle" aria-hidden="true">
+            <span class="handle-screw" />
+            <span class="handle-bar" />
+            <span class="handle-screw" />
+          </div>
+          <span class="drawer-action">拉开抽屉 →</span>
         </RouterLink>
       </li>
     </ul>
@@ -61,60 +73,85 @@ onMounted(load)
 </template>
 
 <style scoped>
-.taxonomy-page {
+.cabinet-page {
   position: relative;
-  max-width: 78rem;
-  margin-inline: 0;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 1rem 0.5rem 2rem;
 }
 
-.page-head {
-  margin-bottom: var(--space-xl);
-  padding-bottom: var(--space-md);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.terminal-meta {
+.cabinet-head {
   display: flex;
-  align-items: center;
-  gap: var(--space-2xs);
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: clamp(1.5rem, 3.5vw, 2.5rem);
+  margin-bottom: 2rem;
+  border-radius: 10px;
+  border: 1px solid rgba(213, 178, 120, 0.3);
+  background: rgba(18, 27, 19, 0.8);
+  backdrop-filter: blur(14px);
+}
+
+.cabinet-kicker {
+  display: block;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   letter-spacing: 0.16em;
-  color: var(--color-accent);
-  margin-bottom: var(--space-2xs);
+  color: #d5b278;
+  margin-bottom: 0.55rem;
 }
 
-.terminal-meta .path {
-  color: var(--color-code-cyan);
-}
-
-.page-title {
+.cabinet-title {
   margin: 0;
-  font-size: clamp(2rem, 3.8vw, 2.75rem);
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 5vw, 3.8rem);
+  font-weight: 500;
+  color: #f6f0e4;
+  line-height: 1;
 }
 
-.page-subtitle {
-  margin: var(--space-2xs) 0 0;
-  color: var(--color-text-muted);
+.cabinet-sub {
+  margin: 0.65rem 0 0;
+  color: rgba(244, 239, 230, 0.78);
   font-size: 0.95rem;
 }
 
-.state-box {
-  padding: var(--space-2xl) var(--space-md);
+.cabinet-switch {
+  padding: 0.5rem 1rem;
+  border-radius: 2px;
+  border: 1px solid rgba(213, 178, 120, 0.45);
+  background: rgba(244, 239, 230, 0.08);
+  color: #f6f0e4;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.cabinet-switch:hover {
+  background: #f4efe6;
+  color: #182318;
+}
+
+.cabinet-state {
+  padding: 3.5rem 1.5rem;
   text-align: center;
-  background: var(--color-surface);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
+  border-radius: 10px;
+  border: 1px solid #cbbba0;
+  background: rgba(246, 240, 228, 0.94);
+  color: #4b5848;
 }
 
 .state-spinner {
   width: 24px;
   height: 24px;
-  margin: 0 auto var(--space-xs);
-  border: 2px solid var(--color-border);
-  border-top-color: var(--color-accent);
-  border-radius: var(--radius-pill);
+  margin: 0 auto 0.75rem;
+  border: 2px solid rgba(45, 62, 44, 0.2);
+  border-top-color: #233223;
+  border-radius: 999px;
   animation: spin 0.8s linear infinite;
 }
 
@@ -123,94 +160,125 @@ onMounted(load)
 }
 
 .retry-btn {
-  margin-top: var(--space-xs);
-  padding: var(--space-3xs) var(--space-md);
-  background: transparent;
-  border: 1px solid var(--color-accent);
-  color: var(--color-accent);
-  border-radius: var(--radius-xs);
+  margin-top: 0.75rem;
+  padding: 0.45rem 1.1rem;
+  border: 1px solid #182318;
+  background: #182318;
+  color: #f4efe6;
   cursor: pointer;
 }
 
-.taxonomy-list {
+.drawer-grid {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 1.5rem;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: var(--space-md);
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 1.35rem;
+  border-radius: 10px;
+  border: 2px solid #4a3b2a;
+  background: linear-gradient(180deg, rgba(46, 36, 26, 0.92), rgba(33, 25, 18, 0.94));
+  box-shadow: 0 28px 70px rgba(6, 10, 7, 0.55);
 }
 
-.taxonomy-list li {
-  margin: 0;
-}
-
-.taxonomy-card {
+.wood-drawer {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-lg);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  backdrop-filter: var(--backdrop-blur);
-  -webkit-backdrop-filter: var(--backdrop-blur);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    border-color var(--dur-base) ease,
-    box-shadow var(--dur-base) ease;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.35rem 1.15rem 1.1rem;
+  border-radius: 4px;
+  border: 1px solid #6b543b;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 232, 200, 0.02) 0px,
+      rgba(255, 232, 200, 0.02) 3px,
+      transparent 3px,
+      transparent 9px
+    ),
+    linear-gradient(175deg, #4b3a28, #36281c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 235, 205, 0.14),
+    0 10px 24px rgba(0, 0, 0, 0.35);
+  text-decoration: none;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 240ms ease, border-color 240ms ease;
 }
 
-.taxonomy-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--color-border-glow);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+.wood-drawer:hover {
+  transform: translateY(-6px);
+  border-color: #d5b278;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 235, 205, 0.25),
+    0 22px 36px rgba(0, 0, 0, 0.5);
 }
 
-.card-head {
+.drawer-brass-frame {
+  width: 100%;
+  padding: 0.85rem 0.95rem;
+  border: 2px solid #b59257;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f8f2e6, #eae0cc);
+  box-shadow: inset 0 1px 4px rgba(30, 22, 14, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.25rem;
+}
+
+.drawer-no {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  color: #7c6748;
+}
+
+.drawer-name {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: #182318;
+  line-height: 1.2;
+}
+
+.drawer-count {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: #8c463c;
+}
+
+.drawer-handle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.handle-screw {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, #f5dfb0, #8a6c3b);
+}
+
+.handle-bar {
+  width: 58px;
+  height: 12px;
+  border-radius: 0 0 12px 12px;
+  border: 2.5px solid #c7a467;
+  border-top: none;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.38);
+}
+
+.drawer-action {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-
-.cat-idx {
-  color: var(--color-accent);
-  font-weight: 500;
-}
-
-.count {
-  color: var(--color-text-dim);
-  letter-spacing: 0.08em;
-}
-
-.cat-name {
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  font-weight: 500;
-  color: var(--color-text);
-  transition: color var(--dur-fast) ease;
-}
-
-.taxonomy-card:hover .cat-name {
-  color: var(--color-accent-high);
-}
-
-.cat-arrow {
-  margin-top: var(--space-2xs);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--color-text-dim);
+  font-size: 0.68rem;
   letter-spacing: 0.12em;
-  transition:
-    color var(--dur-fast) ease,
-    transform var(--dur-fast) var(--ease-out);
+  color: rgba(244, 239, 230, 0.65);
+  transition: color 200ms ease;
 }
 
-.taxonomy-card:hover .cat-arrow {
-  color: var(--color-accent);
-  transform: translateX(4px);
+.wood-drawer:hover .drawer-action {
+  color: #f5dfb0;
 }
 </style>

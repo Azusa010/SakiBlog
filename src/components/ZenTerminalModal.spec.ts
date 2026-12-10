@@ -13,6 +13,7 @@ import {
 } from '@/api/posts'
 import { useScenicStore } from '@/stores/scenic'
 import { useTerminalStore } from '@/stores/terminal'
+import { useWorldStore } from '@/stores/world'
 import ZenTerminalModal from './ZenTerminalModal.vue'
 
 vi.mock('@/api/posts', async (importOriginal) => {
@@ -271,5 +272,71 @@ describe('ZenTerminalModal', () => {
     await submit()
     await flushPromises()
     expect(wrapper.text()).toContain('笔记里暂时没有')
+  })
+
+  it('executes world physics commands (rain, night, wind, gravity, inspect, lantern, reset)', async () => {
+    const terminal = useTerminalStore()
+    const world = useWorldStore()
+    terminal.open()
+
+    const wrapper = mount(ZenTerminalModal, {
+      global: { plugins: [router] },
+    })
+    const input = wrapper.find('input.cli-field')
+    const submit = () => wrapper.find('form.cli-input-row').trigger('submit')
+
+    await input.setValue('rain on')
+    await submit()
+    expect(world.isRaining).toBe(true)
+
+    await input.setValue('night')
+    await submit()
+    expect(world.effectiveTime).toBe('night')
+
+    await input.setValue('wind 8')
+    await submit()
+    expect(world.wind).toBe(8)
+
+    await input.setValue('gravity 0')
+    await submit()
+    expect(world.isZeroGravity).toBe(true)
+
+    await input.setValue('inspect on')
+    await submit()
+    expect(world.inspectMode).toBe(true)
+
+    const beforeLanterns = world.lanterns.length
+    await input.setValue('lantern 你好，温室的夜晚')
+    await submit()
+    expect(world.lanterns.length).toBe(beforeLanterns + 1)
+
+    await input.setValue('reset')
+    await submit()
+    expect(world.isRaining).toBe(false)
+    expect(world.gravity).toBe(1)
+    expect(world.inspectMode).toBe(false)
+  })
+
+  it('switches between perforated paper tape and amber CRT phosphor surfaces via CLI and brass bezel', async () => {
+    const terminal = useTerminalStore()
+    const world = useWorldStore()
+    terminal.open()
+
+    const wrapper = mount(ZenTerminalModal, {
+      global: { plugins: [router] },
+    })
+
+    const chassis = wrapper.find('.terminal-chassis')
+    expect(chassis.attributes('data-surface')).toBe('paper')
+
+    await wrapper.find('input.cli-field').setValue('style crt')
+    await wrapper.find('form.cli-input-row').trigger('submit')
+    await flushPromises()
+    expect(chassis.attributes('data-surface')).toBe('crt')
+
+    // Click physical brass Rain switch
+    const rainSwitch = wrapper.findAll('button.brass-switch')[0]!
+    await rainSwitch.trigger('click')
+    expect(world.isRaining).toBe(true)
   })
 })

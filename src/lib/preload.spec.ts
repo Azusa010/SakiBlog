@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { CRITICAL_FONTS, HERO_SRCSET, preloadCriticalFonts, preloadHeroImage } from './preload'
+import { CRITICAL_FONTS, HERO_COVER_IMAGE, preloadCriticalFonts, preloadHeroImage } from './preload'
 
 const links = () => [...document.head.querySelectorAll('link[rel="preload"]')]
 
@@ -14,12 +14,11 @@ describe('preload', () => {
     for (const href of CRITICAL_FONTS) expect(css).toContain(href.slice('/fonts/'.length))
   })
 
-  it('预取首屏图时与 <img> 用同一套 srcset/sizes,否则缓存对不上', () => {
+  it('预取首屏图时与 <img> 用同一套路径,否则缓存对不上', () => {
     preloadHeroImage()
     const link = links()[0]!
     expect(link.getAttribute('as')).toBe('image')
-    expect(link.getAttribute('imagesrcset')).toBe(HERO_SRCSET)
-    expect(link.getAttribute('imagesizes')).toBe('(min-width: 768px) 58vw, 100vw')
+    expect(link.getAttribute('href')).toBe(HERO_COVER_IMAGE)
   })
 
   it('字体预取带 crossorigin,与 @font-face 的匿名 CORS 请求一致才能命中', () => {

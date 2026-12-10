@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { CATEGORY_LABELS, type ProjectItem } from '@/data/projects'
 import { getProject, getProjectImage, getProjectNeighbors, getScrubVideo } from '@/lib/projects'
+import ProjectInteractiveLab from '@/components/ProjectInteractiveLab.vue'
 
 const route = useRoute()
 const project = computed<ProjectItem | undefined>(() => getProject(String(route.params.id)))
@@ -163,6 +164,8 @@ onBeforeUnmount(() => {
         </li>
       </ul>
     </section>
+
+    <ProjectInteractiveLab :project-id="project.id" />
 
     <section class="project-stack" aria-labelledby="stack-title">
       <h2 id="stack-title">技术栈</h2>
@@ -403,28 +406,123 @@ h1 {
   text-shadow: 0 2px 40px rgba(0, 0, 0, 0.45);
 }
 
-/* 简介是一张从画面下方升上来、盖在影片上的卡片:文字不直接压在画面上 */
+/* 简介是一张从画面下方升上来、盖在影片上的标本规格档案纸:与植物园材质一脉相承 */
 .is-scrub .project-brief {
   position: relative;
   z-index: 1;
   width: min(100% - 2rem, var(--content-wide));
   margin: var(--space-2xl) auto 0;
-  padding: var(--space-2xl) max(1rem, 6vw);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
-  box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.35);
+  padding: var(--space-2xl) max(1.5rem, 5vw);
+  border: 1px solid #cbbba0;
+  border-top: 6px solid #233223;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(247, 242, 232, 0.96), rgba(238, 230, 214, 0.95));
+  color: #182318;
+  box-shadow: 0 -18px 60px rgba(8, 14, 10, 0.45);
 }
 
 .is-scrub :is(.project-story, .project-stack, .project-neighbors) {
   width: min(100% - 2rem, var(--content-wide));
   margin-inline: auto;
-  padding-inline: max(1rem, 6vw);
-  box-sizing: content-box;
+  padding: clamp(2rem, 4vw, 3rem) max(1.5rem, 5vw);
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid #cbbba0;
+  background: rgba(246, 240, 228, 0.95);
+  color: #182318;
+}
+
+.is-scrub .project-story,
+.is-scrub .project-stack {
+  margin-top: 1.5rem;
 }
 
 .is-scrub .project-neighbors {
-  margin-top: var(--space-2xl);
+  margin-top: 1.5rem;
+  margin-bottom: 3rem;
+}
+
+.project-detail:not(.is-scrub) {
+  padding: clamp(2rem, 4vw, 3.25rem);
+  margin-top: 1.25rem;
+  border-radius: 10px;
+  border: 1px solid #cbbba0;
+  border-top: 6px solid #233223;
+  background: rgba(246, 240, 228, 0.95);
+  color: #182318;
+  box-shadow: 0 28px 72px rgba(8, 14, 10, 0.45);
+}
+
+.project-detail .project-description,
+.project-detail .story-note,
+.project-detail .project-facts dt,
+.project-detail .neighbor span,
+.project-detail .project-metrics {
+  color: #536050;
+}
+
+.project-detail .project-facts dd,
+.project-detail .neighbor strong,
+.project-detail h2,
+.project-detail .highlight-list li {
+  color: #182318;
+}
+
+.project-detail:not(.is-scrub) h1,
+.project-detail:not(.is-scrub) .back-link {
+  color: #182318;
+}
+
+.project-detail .project-subtitle {
+  color: #8b4a3e;
+}
+
+.project-detail .project-facts,
+.project-detail .highlight-list li,
+.project-detail .project-story,
+.project-detail .project-neighbors {
+  border-color: rgba(56, 70, 54, 0.18);
+}
+
+.project-detail .highlight-mark {
+  background: #9e4b42;
+}
+
+.project-detail .project-stack li {
+  border-color: rgba(56, 70, 54, 0.24);
+  background: rgba(45, 62, 44, 0.06);
+  color: #2b382a;
+}
+
+.project-detail .project-actions a {
+  border-color: rgba(45, 62, 44, 0.32);
+  color: #182318;
+  background: rgba(255, 255, 255, 0.5);
+  border-radius: 2px;
+}
+
+.project-detail .project-actions a:first-child {
+  background: #182318;
+  border-color: #182318;
+  color: #f4efe6;
+}
+
+.project-detail .project-actions a:hover {
+  background: #283827;
+  border-color: #9e4b42;
+  color: #f4efe6;
+}
+
+.not-found {
+  padding: 3rem;
+  border-radius: 10px;
+  border: 1px solid #cbbba0;
+  background: rgba(246, 240, 228, 0.94);
+  color: #182318;
+}
+
+.not-found p {
+  color: #4b5848;
 }
 
 .project-story {

@@ -33,7 +33,7 @@ const displayCount = useCountUp(computed(() => tag.value?.article_count ?? 0))
 
 <template>
   <section class="taxonomy-detail-page">
-    <p v-if="status === 'loading'">加载中…</p>
+    <p v-if="status === 'loading'" class="state-box">正在展开吊牌索引…</p>
 
     <div v-else-if="status === 'not-found'" class="state-box">
       <h1>标签不存在</h1>
@@ -47,8 +47,11 @@ const displayCount = useCountUp(computed(() => tag.value?.article_count ?? 0))
     </div>
 
     <template v-else-if="tag">
-      <h1 v-reveal="0">标签:{{ tag.name }}</h1>
-      <p v-reveal="1" class="result-count">共 {{ displayCount }} 篇文章</p>
+      <header class="drawer-open-head">
+        <RouterLink to="/tags" class="drawer-back">← 返回植物吊牌墙</RouterLink>
+        <h1 v-reveal="0">标签:{{ tag.name }}</h1>
+        <p v-reveal="1" class="result-count">共 {{ displayCount }} 篇文章</p>
+      </header>
 
       <div v-if="posts.length === 0" class="state-box">
         <p>该标签下暂无公开文章。</p>
@@ -62,27 +65,61 @@ const displayCount = useCountUp(computed(() => tag.value?.article_count ?? 0))
 <style scoped>
 .taxonomy-detail-page {
   position: relative;
-  max-width: 68rem;
-  margin-inline: 0;
+  max-width: 66rem;
+  margin-inline: auto;
+  padding: 1rem 0.5rem 2rem;
+}
+
+.drawer-open-head {
+  padding: 1.75rem 2rem;
+  margin-bottom: 1.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(213, 178, 120, 0.3);
+  background: rgba(18, 27, 19, 0.82);
+  backdrop-filter: blur(12px);
+  color: #f6f0e4;
+}
+
+.drawer-back {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  color: #d5b278;
+  text-decoration: none;
+}
+
+.drawer-open-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 500;
+  color: #f6f0e4;
 }
 
 .result-count {
-  color: var(--color-text-muted);
+  margin: 0.45rem 0 0;
+  color: rgba(244, 239, 230, 0.76);
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 
 .state-box {
-  color: var(--color-text-muted);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid #cbbba0;
+  background: rgba(246, 240, 228, 0.94);
+  color: #4b5848;
 }
 
 .state-box button {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--color-text);
+  padding: 0.45rem 1rem;
+  border: 1px solid #182318;
+  background: #182318;
+  color: #f4efe6;
   cursor: pointer;
 }
 </style>
