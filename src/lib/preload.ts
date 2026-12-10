@@ -3,10 +3,15 @@
  * 这里在应用挂载前(入口脚本已下载完,不会和它抢带宽)把首屏要用到的东西提前拉进缓存。
  */
 
+import { LAYERS, layerSizes, layerSrc, layerSrcset } from './layers'
+
 // 首页首屏大图。放在 public/layers/ 下用稳定路径,让 <img> 与预取引用同一候选。
-export const HERO_COVER_IMAGE = '/layers/s1-scene-3840.webp'
-export const HERO_SRCSET = `${HERO_COVER_IMAGE} 3840w`
-export const HERO_SIZES = '100vw'
+// 三档由浏览器按 stage-canvas 的实际宽和 DPR 选:1366/1440 级桌面通常拿 1920,
+// 1920 级桌面和高 DPR 设备会拿 3840,portrait 手机按 16:9 stage 宽度选择。
+// 首屏不再默认抢所有 3840 图,其余图层在首屏完成后逐张放行。
+export const HERO_COVER_IMAGE = layerSrc(LAYERS.s1Scene)
+export const HERO_SRCSET = layerSrcset(LAYERS.s1Scene)
+export const HERO_SIZES = layerSizes(LAYERS.s1Scene)
 
 // 首屏用到的四个字体文件(latin 子集),必须与 public/fonts/fonts.css 一致,由 preload.spec.ts 把关。
 export const CRITICAL_FONTS = [
@@ -31,6 +36,8 @@ export function preloadHeroImage(): void {
     as: 'image',
     fetchpriority: 'high',
     href: HERO_COVER_IMAGE,
+    imagesrcset: HERO_SRCSET,
+    imagesizes: HERO_SIZES,
   })
 }
 
@@ -40,5 +47,6 @@ export function preloadHeroImage(): void {
  * 这里提前到挂载前。
  */
 export function preloadCriticalFonts(): void {
-  for (const href of CRITICAL_FONTS) preload({ as: 'font', type: 'font/woff2', crossorigin: 'anonymous', href })
+  for (const href of CRITICAL_FONTS)
+    preload({ as: 'font', type: 'font/woff2', crossorigin: 'anonymous', href })
 }

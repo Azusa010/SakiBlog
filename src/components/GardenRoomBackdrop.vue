@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { coverSizes, layerSrc, layerSrcset, type LayerName } from '@/lib/layers'
 
 interface RoomSpec {
   id: string
   roomNo: string
   name: string
   cnName: string
-  scene: string
-  mid: string
-  near: string
+  scene: LayerName
+  mid: LayerName
+  near: LayerName
   tone: 'light' | 'dark'
   scrim: string
 }
@@ -20,9 +21,9 @@ const ROOMS: Record<string, RoomSpec> = {
     roomNo: 'ROOM I',
     name: 'Beyond the Gate',
     cnName: '铁门迷雾',
-    scene: '/layers/s1-scene-3840.webp',
-    mid: '/layers/s1-mid-3840.webp',
-    near: '/layers/s1-near-3840.webp',
+    scene: 's1-scene',
+    mid: 's1-mid',
+    near: 's1-near',
     tone: 'dark',
     scrim: 'linear-gradient(180deg, rgba(18, 26, 19, 0.56) 0%, rgba(16, 23, 17, 0.72) 100%)',
   },
@@ -31,9 +32,9 @@ const ROOMS: Record<string, RoomSpec> = {
     roomNo: 'ROOM II',
     name: 'Glasshouse',
     cnName: '玻璃温室',
-    scene: '/layers/s2-scene-3840.webp',
-    mid: '/layers/s2-mid-3840.webp',
-    near: '/layers/s2-near-3840.webp',
+    scene: 's2-scene',
+    mid: 's2-mid',
+    near: 's2-near',
     tone: 'light',
     scrim: 'linear-gradient(180deg, rgba(22, 31, 22, 0.48) 0%, rgba(18, 26, 19, 0.68) 100%)',
   },
@@ -42,9 +43,9 @@ const ROOMS: Record<string, RoomSpec> = {
     roomNo: 'ROOM III',
     name: 'Herbarium Studio',
     cnName: '标本工作室',
-    scene: '/layers/s3-scene-3840.webp',
-    mid: '/layers/s3-mid-3840.webp',
-    near: '/layers/s3-near-3840.webp',
+    scene: 's3-scene',
+    mid: 's3-mid',
+    near: 's3-near',
     tone: 'dark',
     scrim: 'linear-gradient(180deg, rgba(16, 24, 17, 0.54) 0%, rgba(14, 21, 15, 0.74) 100%)',
   },
@@ -53,9 +54,9 @@ const ROOMS: Record<string, RoomSpec> = {
     roomNo: 'ROOM IV',
     name: 'Water Courtyard',
     cnName: '苔藓水庭院',
-    scene: '/layers/s4-scene-3840.webp',
-    mid: '/layers/s4-mid-3840.webp',
-    near: '/layers/s4-near-3840.webp',
+    scene: 's4-scene',
+    mid: 's4-mid',
+    near: 's4-near',
     tone: 'light',
     scrim: 'linear-gradient(180deg, rgba(18, 28, 20, 0.50) 0%, rgba(15, 23, 17, 0.70) 100%)',
   },
@@ -64,9 +65,9 @@ const ROOMS: Record<string, RoomSpec> = {
     roomNo: 'ROOM V',
     name: 'Sunset Terrace',
     cnName: '黄昏露台',
-    scene: '/layers/s5-scene-3840.webp',
-    mid: '/layers/s5-mid-3840.webp',
-    near: '/layers/s5-near-3840.webp',
+    scene: 's5-scene',
+    mid: 's5-mid',
+    near: 's5-near',
     tone: 'dark',
     scrim: 'linear-gradient(180deg, rgba(18, 24, 18, 0.52) 0%, rgba(14, 20, 15, 0.76) 100%)',
   },
@@ -110,8 +111,7 @@ onMounted(() => {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const fine =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: fine)').matches
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches
 
   if (reduced || !fine) return
 
@@ -147,22 +147,29 @@ onBeforeUnmount(() => {
   <div class="garden-room-backdrop" aria-hidden="true">
     <Transition name="room-fade" mode="out-in">
       <div :key="activeRoom.id" class="room-stage-plates">
+        <!-- 背景层带模糊,按 100vw 由浏览器挑档即可;内页不再一律下 3 张 4K 图 -->
         <img
-          :src="activeRoom.scene"
+          :src="layerSrc(activeRoom.scene)"
+          :srcset="layerSrcset(activeRoom.scene)"
+          :sizes="coverSizes()"
           alt=""
           class="room-plate room-plate--scene"
           :style="sceneStyle"
           decoding="async"
         />
         <img
-          :src="activeRoom.mid"
+          :src="layerSrc(activeRoom.mid)"
+          :srcset="layerSrcset(activeRoom.mid)"
+          :sizes="coverSizes()"
           alt=""
           class="room-plate room-plate--mid"
           :style="midStyle"
           decoding="async"
         />
         <img
-          :src="activeRoom.near"
+          :src="layerSrc(activeRoom.near)"
+          :srcset="layerSrcset(activeRoom.near)"
+          :sizes="coverSizes()"
           alt=""
           class="room-plate room-plate--near"
           :style="nearStyle"

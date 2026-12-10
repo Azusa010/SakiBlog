@@ -11,6 +11,8 @@
  *    with cursor fluid wake displacement.
  */
 
+import { LAYERS, layerSrc, pickLayerWidth, stageRequiredPixels } from './layers'
+
 export interface GardenWebGLState {
   progress: number
   pointerX: number // normalized -1..1
@@ -34,13 +36,23 @@ export interface GardenWebGLController {
   dispose: () => void
 }
 
-const SCENE_URLS = [
-  '/layers/s1-scene-3840.webp',
-  '/layers/s2-scene-3840.webp',
-  '/layers/s3-scene-3840.webp',
-  '/layers/s4-scene-3840.webp',
-  '/layers/s5-scene-3840.webp',
+const SCENE_LAYERS = [
+  LAYERS.s1Scene,
+  LAYERS.s2Scene,
+  LAYERS.s3Scene,
+  LAYERS.s4Scene,
+  LAYERS.s5Scene,
 ] as const
+
+// 和 HomeView 的 stage-canvas 使用同一实际宽度公式,并保留完整 DPR,才能复用 <img> 已下载的候选。
+function sceneTextureUrl(idx: number): string {
+  const required = stageRequiredPixels(
+    window.innerWidth,
+    window.innerHeight,
+    window.devicePixelRatio || 1,
+  )
+  return layerSrc(SCENE_LAYERS[idx] ?? SCENE_LAYERS[0], pickLayerWidth(required))
+}
 
 const QUAD_VERT = `
 attribute vec2 aPos;
@@ -333,7 +345,11 @@ void main() {
 }
 `
 
-function compileShader(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
+function compileShader(
+  gl: WebGLRenderingContext,
+  type: number,
+  source: string,
+): WebGLShader | null {
   const shader = gl.createShader(type)
   if (!shader) return null
   gl.shaderSource(shader, source)
@@ -345,7 +361,11 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string):
   return shader
 }
 
-function createProgram(gl: WebGLRenderingContext, vsSrc: string, fsSrc: string): WebGLProgram | null {
+function createProgram(
+  gl: WebGLRenderingContext,
+  vsSrc: string,
+  fsSrc: string,
+): WebGLProgram | null {
   const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc)
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc)
   if (!vs || !fs) {
@@ -411,7 +431,7 @@ function computeSceneTransform(p: number, px: number, py: number, sceneIdx: numb
     scale = 1.0 + rest * 0.03
     tx = -rest * 1.4 - px * 0.45
   } else if (sceneIdx === 2) {
-    const rest = norm(p, 0.44, 0.60)
+    const rest = norm(p, 0.44, 0.6)
     scale = 1.0 + rest * 0.03
     tx = -rest * 1.2 - px * 0.45
     ty = -rest * 0.8 - py * 0.35
@@ -487,7 +507,17 @@ export function createGardenWebGL(canvas: HTMLCanvasElement): GardenWebGLControl
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([10, 20, 32, 255]))
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([10, 20, 32, 255]),
+    )
     return tex
   }
 
@@ -519,7 +549,7 @@ export function createGardenWebGL(canvas: HTMLCanvasElement): GardenWebGLControl
     img.onerror = () => {
       entry!.loading = false
     }
-    img.src = SCENE_URLS[idx] ?? SCENE_URLS[0]!
+    img.src = sceneTextureUrl(idx)
     return entry
   }
 
@@ -607,11 +637,10 @@ export function createGardenWebGL(canvas: HTMLCanvasElement): GardenWebGLControl
     waveActive = true
   }
 
-  // Warm up Scene 1 and Scene 4 only so we never compete with initial paint bandwidth
+  // Scene 1 is the only WebGL texture on the critical path. Later scenes load when their progress becomes active.
   const warmIdle = () => {
     if (disposed) return
     ensureSceneTexture(0)
-    ensureSceneTexture(3)
   }
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(warmIdle, { timeout: 1500 })

@@ -5,7 +5,21 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import HomeView from './HomeView.vue'
 
 vi.mock('@/api/posts', () => ({
-  fetchPosts: vi.fn(async () => ({
+  fetchPosts: vi.fn<
+    () => Promise<{
+      items: Array<{
+        id: number
+        title: string
+        summary: string
+        published_at: string
+        category: null
+        tags: never[]
+      }>
+      total: number
+      page: number
+      page_size: number
+    }>
+  >(async () => ({
     items: [
       {
         id: 1,
@@ -32,11 +46,11 @@ describe('HomeView (Gardencore 4K Multi-Plane Parallax)', () => {
         matches: false,
         media: query,
         onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
+        addListener: vi.fn<() => void>(),
+        removeListener: vi.fn<() => void>(),
+        addEventListener: vi.fn<() => void>(),
+        removeEventListener: vi.fn<() => void>(),
+        dispatchEvent: vi.fn<() => void>(),
       })),
     )
     setActivePinia(createPinia())
@@ -75,9 +89,27 @@ describe('HomeView (Gardencore 4K Multi-Plane Parallax)', () => {
 
     // Beat 0 renders all three depth planes and the live floral growth canvas
     expect(wrapper.find('canvas.botanical-growth-canvas').exists()).toBe(true)
-    expect(wrapper.find('img[src="/layers/s1-scene-3840.webp"]').exists()).toBe(true)
-    expect(wrapper.find('img[src="/layers/s1-mid-3840.webp"]').exists()).toBe(true)
-    expect(wrapper.find('img[src="/layers/s1-near-3840.webp"]').exists()).toBe(true)
+    expect(wrapper.find('img[src="/layers/s1-scene-1920.webp"]').exists()).toBe(true)
+    expect(wrapper.find('img[src="/layers/s1-mid-1920.webp"]').exists()).toBe(true)
+    expect(wrapper.find('img[src="/layers/s1-near-1920.webp"]').exists()).toBe(true)
+
+    // 每层都带三档 srcset,由浏览器按视口和 DPR 挑,而不是一律下 3840
+    const hero = wrapper.find('img[src="/layers/s1-scene-1920.webp"]')
+    expect(hero.attributes('srcset')).toContain('/layers/s1-scene-1280.webp 1280w')
+    expect(hero.attributes('srcset')).toContain('/layers/s1-scene-3840.webp 3840w')
+  })
+
+  it('ships only the first-screen layers before the idle warm-up runs', async () => {
+    window.history.replaceState({}, '', '/')
+    const wrapper = mount(HomeView, {
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+
+    // 首屏之后 16 张图不能和封面抢带宽:预热要等首屏解码完、进 idle 才开始
+    expect(wrapper.find('img[data-layer="s1-scene"]').attributes('src')).toBeTruthy()
+    expect(wrapper.find('img[data-layer="s2-scene"]').attributes('src')).toBeUndefined()
+    expect(wrapper.find('img[data-layer="s5-near"]').attributes('src')).toBeUndefined()
   })
 
   it('reveals corner header and Glasshouse chapter at p = 0.30', async () => {

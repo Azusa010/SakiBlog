@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { fetchPosts, type PostSummary } from '@/api/posts'
 import { CATEGORY_LABELS, PROJECTS_DATA } from '@/data/projects'
 import BotanicalGrowthCanvas from '@/components/BotanicalGrowthCanvas.vue'
 import GardenPhysicsCanvas from '@/components/GardenPhysicsCanvas.vue'
 import GardenWebGLStage from '@/components/GardenWebGLStage.vue'
-import { HERO_COVER_IMAGE } from '@/lib/preload'
+import {
+  FIRST_SCREEN_LAYERS,
+  LAYERS,
+  LAYER_GROUPS,
+  SCENE_ACTIVATION_PROGRESS,
+  WARM_ORDER,
+  layerSizes,
+  layerSrc,
+  layerSrcset,
+  type LayerName,
+} from '@/lib/layers'
 import { soundscape } from '@/lib/soundscape'
 import { useBootStore } from '@/stores/boot'
 import { useTerminalStore } from '@/stores/terminal'
@@ -29,27 +39,21 @@ const specimenFlipping = ref(false)
 const activeSpecimen = computed(() => featuredWorks[activeSpecimenIndex.value] ?? featuredWorks[0]!)
 const focusPullBlur = ref(0)
 
-const layers = {
-  s1Scene: HERO_COVER_IMAGE,
-  s1Mid: '/layers/s1-mid-3840.webp',
-  s1Near: '/layers/s1-near-3840.webp',
-  s2Scene: '/layers/s2-scene-3840.webp',
-  s2Mid: '/layers/s2-mid-3840.webp',
-  s2Near: '/layers/s2-near-3840.webp',
-  t2Pillar: '/layers/t2-wipe-pillar-3840.webp',
-  s3Scene: '/layers/s3-scene-3840.webp',
-  s3Mid: '/layers/s3-mid-3840.webp',
-  s3Near: '/layers/s3-near-3840.webp',
-  t3Ledge: '/layers/t3-wipe-ledge-3840.webp',
-  s4Scene: '/layers/s4-scene-3840.webp',
-  s4Mid: '/layers/s4-mid-3840.webp',
-  s4Near: '/layers/s4-near-3840.webp',
-  t4Left: '/layers/t4-door-left-3840.webp',
-  t4Right: '/layers/t4-door-right-3840.webp',
-  s5Scene: '/layers/s5-scene-3840.webp',
-  s5Mid: '/layers/s5-mid-3840.webp',
-  s5Near: '/layers/s5-near-3840.webp',
-} as const
+// 视差图层名。真正的路径、srcset 与 sizes 都在 src/lib/layers.ts 里,与首屏预取共用。
+const layers = LAYERS
+
+// 首屏只让 s1 三层出 src;其余层等首屏解码完再逐张放行,
+// 否则 19 张 4K 图会在首屏一起抢带宽,把 LCP 拖到几百毫秒之后。
+const releasedLayers = ref<ReadonlySet<string>>(new Set(FIRST_SCREEN_LAYERS))
+
+/**
+ * 没放行的层连 srcset 也不能给:浏览器只要看到 srcset 就会去取图,
+ * 光留 src 空着挡不住首屏之后那 16 张 4K 图。
+ */
+function layerAttrs(name: LayerName) {
+  if (!releasedLayers.value.has(name)) return {}
+  return { sizes: layerSizes(name), srcset: layerSrcset(name), src: layerSrc(name) }
+}
 
 // Verified opaque centerlines from `layer_pipeline.mjs inspect-alpha`
 // t2-wipe-pillar solid X band (>85%): 39.32% .. 60.94% -> center 50.13%
@@ -59,7 +63,7 @@ const T3_LEDGE_CENTER = 55.03
 
 const CHAPTERS = [
   { id: 'cover', label: 'Garden Gate', p: 0.0 },
-  { id: 'glasshouse', label: 'Glasshouse', p: 0.30 },
+  { id: 'glasshouse', label: 'Glasshouse', p: 0.3 },
   { id: 'herbarium', label: 'Herbarium Studio', p: 0.52 },
   { id: 'courtyard', label: 'Water Courtyard', p: 0.74 },
   { id: 'terrace', label: 'Sunset Terrace', p: 0.95 },
@@ -169,7 +173,7 @@ const s1NearStyle = computed(() => {
 
 // ---- Scene 2: Inside the Glasshouse (0.22..0.38 rest, 0.38..0.44 pillar wipe out) ----
 const t2 = computed(() => norm(p.value, 0.38, 0.44))
-const s2Active = computed(() => p.value >= 0.195 && p.value < 0.44)
+const s2Active = computed(() => p.value >= SCENE_ACTIVATION_PROGRESS.s2 && p.value < 0.44)
 const s2Rest = computed(() => norm(p.value, 0.22, 0.38))
 
 const s2StageOpacity = computed(() => {
@@ -215,7 +219,7 @@ const s2NearStyle = computed(() => {
     return { visibility: 'hidden' as const }
   }
   // Far-right climbing roses anchored right, bottom: scale >= 1.0 keeps outer edges flush
-  const enter = p.value < 0.22 ? 1 - smoothstep(norm(t1.value, 0.60, 1.0)) : 0
+  const enter = p.value < 0.22 ? 1 - smoothstep(norm(t1.value, 0.6, 1.0)) : 0
   const tx = clamp(s2Rest.value * 4.5 + enter * 18 + px.value * 1.9, 0, 28)
   const ty = -s2Rest.value * 1.2 + py.value * 1.0
   const bloom = isReducedMotion.value ? 1 : smoothstep(norm(p.value, 0.22, 0.36))
@@ -232,7 +236,7 @@ const s2NearStyle = computed(() => {
 
 const s2CopyStyle = computed(() => {
   if (!s2Active.value) return { visibility: 'hidden' as const, opacity: 0 }
-  const fadeIn = smoothstep(norm(p.value, 0.20, 0.25))
+  const fadeIn = smoothstep(norm(p.value, 0.2, 0.25))
   const fadeOut = 1 - smoothstep(norm(p.value, 0.36, 0.405))
   const op = fadeIn * fadeOut
   const ty = (1 - fadeIn) * 14 - smoothstep(norm(p.value, 0.36, 0.41)) * 12
@@ -256,9 +260,9 @@ const t2WipeStyle = computed(() => {
 })
 
 // ---- Scene 3: Herbarium Studio (0.44..0.60 rest, 0.60..0.66 horizontal ledge tilt) ----
-const t3 = computed(() => norm(p.value, 0.60, 0.66))
-const s3Active = computed(() => p.value >= 0.38 && p.value < 0.66)
-const s3Rest = computed(() => norm(p.value, 0.44, 0.60))
+const t3 = computed(() => norm(p.value, 0.6, 0.66))
+const s3Active = computed(() => p.value >= SCENE_ACTIVATION_PROGRESS.s3 && p.value < 0.66)
+const s3Rest = computed(() => norm(p.value, 0.44, 0.6))
 
 const s3ClipStyle = computed(() => {
   if (!s3Active.value) return { visibility: 'hidden' as const }
@@ -338,7 +342,7 @@ const s3CopyStyle = computed(() => {
 // ---- Transition 3 -> 4: Horizontal Limestone Parapet Tilt (0.60..0.66) ----
 const t3LedgeCenterPct = computed(() => T3_LEDGE_CENTER + (68 - 136 * t3.value))
 const t3WipeStyle = computed(() => {
-  if (p.value < 0.60 || p.value > 0.66) return { visibility: 'hidden' as const }
+  if (p.value < 0.6 || p.value > 0.66) return { visibility: 'hidden' as const }
   const ty = 68 - 136 * t3.value
   return {
     visibility: 'visible' as const,
@@ -349,7 +353,7 @@ const t3WipeStyle = computed(() => {
 
 // ---- Scene 4: Moss & Water Courtyard (0.66..0.82 rest, 0.82..0.88 parting doors) ----
 const t4 = computed(() => norm(p.value, 0.82, 0.88))
-const s4Active = computed(() => p.value >= 0.60 && p.value < 0.85)
+const s4Active = computed(() => p.value >= SCENE_ACTIVATION_PROGRESS.s4 && p.value < 0.85)
 const s4Rest = computed(() => norm(p.value, 0.66, 0.82))
 
 const s4ClipStyle = computed(() => {
@@ -416,9 +420,9 @@ const s4NearStyle = computed(() => {
 const s4CopyStyle = computed(() => {
   if (!s4Active.value) return { visibility: 'hidden' as const, opacity: 0 }
   const fadeIn = smoothstep(norm(p.value, 0.635, 0.685))
-  const fadeOut = 1 - smoothstep(norm(p.value, 0.80, 0.835))
+  const fadeOut = 1 - smoothstep(norm(p.value, 0.8, 0.835))
   const op = fadeIn * fadeOut
-  const ty = (1 - fadeIn) * 14 - smoothstep(norm(p.value, 0.80, 0.835)) * 12
+  const ty = (1 - fadeIn) * 14 - smoothstep(norm(p.value, 0.8, 0.835)) * 12
   return {
     visibility: op > 0.01 ? ('visible' as const) : ('hidden' as const),
     opacity: op,
@@ -462,7 +466,7 @@ const t4RightDoorStyle = computed(() => {
 })
 
 // ---- Scene 5: Finale Golden-Hour Terrace (0.85..1.00) ----
-const s5Active = computed(() => p.value >= 0.85)
+const s5Active = computed(() => p.value >= SCENE_ACTIVATION_PROGRESS.s5)
 const s5Rest = computed(() => norm(p.value, 0.88, 1.0))
 
 const s5SceneStyle = computed(() => {
@@ -616,9 +620,15 @@ watch(
   { immediate: true },
 )
 
-const s2HotspotVisible = computed(() => !isScreenshotMode.value && p.value >= 0.23 && p.value < 0.37)
-const s3HotspotVisible = computed(() => !isScreenshotMode.value && p.value >= 0.45 && p.value < 0.59)
-const s4HotspotVisible = computed(() => !isScreenshotMode.value && p.value >= 0.67 && p.value < 0.81)
+const s2HotspotVisible = computed(
+  () => !isScreenshotMode.value && p.value >= 0.23 && p.value < 0.37,
+)
+const s3HotspotVisible = computed(
+  () => !isScreenshotMode.value && p.value >= 0.45 && p.value < 0.59,
+)
+const s4HotspotVisible = computed(
+  () => !isScreenshotMode.value && p.value >= 0.67 && p.value < 0.81,
+)
 const s5HotspotVisible = computed(() => !isScreenshotMode.value && p.value >= 0.89)
 
 const notesLoaded = ref(false)
@@ -660,6 +670,7 @@ function updateFromScroll() {
   const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
   const y = window.scrollY
   progress.value = clamp(y / maxScroll, 0, 1)
+  releasePassedGroups(progress.value)
 
   if (!isReducedMotion.value && !isScreenshotMode.value) {
     const now = performance.now()
@@ -677,7 +688,9 @@ function updateFromScroll() {
 
 function waitForImageReady(img: HTMLImageElement | null): Promise<void> {
   if (!img) return Promise.resolve()
-  if (img.complete && img.naturalWidth > 0) return Promise.resolve()
+  // 还没放行的图层没有 src,不能挂 load 监听等一个永远不会来的事件
+  if (!img.getAttribute('src') && !img.getAttribute('srcset')) return Promise.resolve()
+  if (img.complete) return Promise.resolve()
   return new Promise((resolve) => {
     const done = () => {
       img.removeEventListener('load', done)
@@ -689,23 +702,34 @@ function waitForImageReady(img: HTMLImageElement | null): Promise<void> {
   })
 }
 
-function warmOffscreenLayers() {
-  const urls = Object.values(layers).slice(3)
-  let idx = 0
-  const pump = () => {
-    if (idx >= urls.length) return
-    const img = new Image()
-    img.src = urls[idx++]!
-    if (typeof img.decode === 'function') {
-      img.decode().catch(() => {}).finally(pump)
-    } else {
-      pump()
-    }
+function releaseLayers(names: readonly LayerName[]) {
+  if (names.every((name) => releasedLayers.value.has(name))) return
+  const next = new Set(releasedLayers.value)
+  for (const name of names) next.add(name)
+  releasedLayers.value = next
+}
+
+/** 滚动进度越过某章节就整组放行:后台预热跟不上时,至少用户要看的那一幕不是空白。 */
+function releasePassedGroups(progress: number) {
+  for (const group of LAYER_GROUPS) {
+    if (progress >= group.releaseAt) releaseLayers(group.layers)
   }
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(() => pump(), { timeout: 1200 })
-  } else {
-    window.setTimeout(pump, 350)
+}
+
+/**
+ * 首屏之后逐张放行,一次只让浏览器下一个场景的资源——19 张一起发会把带宽从首屏抢走。
+ * 每张解码完再放下一张;滚得快时由 releasePassedGroups 兜底。
+ */
+let warmCancelled = false
+
+async function warmOffscreenLayers() {
+  for (const name of WARM_ORDER) {
+    // 离开首页后不再继续拉图,省下的带宽留给目标页
+    if (warmCancelled) return
+    releaseLayers([name])
+    await nextTick()
+    const img = stageRef.value?.querySelector<HTMLImageElement>(`img[data-layer="${name}"]`)
+    await waitForImageReady(img ?? null)
   }
 }
 
@@ -743,6 +767,10 @@ onMounted(async () => {
   if (isScreenshotMode.value) {
     loaderHidden.value = true
   }
+
+  // 带 ?p= 直达或恢复到中途的滚动位置时,当前所在场景就是"首屏",不能等到下一次滚动才放行
+  if (!hasFixedP.value) updateFromScroll()
+  releasePassedGroups(progress.value)
 
   // Listen to scroll and fine pointer parallax
   const onScroll = () => updateFromScroll()
@@ -799,13 +827,19 @@ onMounted(async () => {
   boot.finish()
 
   if (isScreenshotMode.value) {
+    // 截图要一次性放出所有图层:快照里任何一帧都不能是空白
+    releaseLayers(WARM_ORDER)
+    await nextTick()
     await markScreenshotReady()
+  } else if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => void warmOffscreenLayers(), { timeout: 1200 })
   } else {
-    warmOffscreenLayers()
+    window.setTimeout(() => void warmOffscreenLayers(), 350)
   }
 })
 
 onBeforeUnmount(() => {
+  warmCancelled = true
   cleanupListeners?.()
   if (document.body.id === 'screenshot-ready') {
     document.body.removeAttribute('id')
@@ -833,14 +867,17 @@ onBeforeUnmount(() => {
     <div
       ref="stageRef"
       class="garden-stage"
-      :style="focusPullBlur > 0.05 ? { '--focus-blur': `${focusPullBlur.toFixed(2)}px` } : undefined"
+      :style="
+        focusPullBlur > 0.05 ? { '--focus-blur': `${focusPullBlur.toFixed(2)}px` } : undefined
+      "
     >
       <div class="stage-canvas">
         <!-- SCENE 1: OPENING COVER -->
         <div class="scene-group scene-s1" :style="{ visibility: s1Active ? 'visible' : 'hidden' }">
           <img
             ref="s1SceneRef"
-            :src="layers.s1Scene"
+            v-bind="layerAttrs(layers.s1Scene)"
+            :data-layer="layers.s1Scene"
             alt="Morning mist over a walled English garden and distant Victorian glasshouse"
             class="layer-plate z-scene"
             fetchpriority="high"
@@ -855,7 +892,8 @@ onBeforeUnmount(() => {
 
           <img
             ref="s1MidRef"
-            :src="layers.s1Mid"
+            v-bind="layerAttrs(layers.s1Mid)"
+            :data-layer="layers.s1Mid"
             alt=""
             aria-hidden="true"
             class="layer-plate z-mid"
@@ -864,7 +902,8 @@ onBeforeUnmount(() => {
 
           <img
             ref="s1NearRef"
-            :src="layers.s1Near"
+            v-bind="layerAttrs(layers.s1Near)"
+            :data-layer="layers.s1Near"
             alt=""
             aria-hidden="true"
             class="layer-plate z-near"
@@ -875,20 +914,23 @@ onBeforeUnmount(() => {
         <!-- SCENE 2: INSIDE THE GLASSHOUSE -->
         <div class="scene-group scene-s2" :style="{ visibility: s2Active ? 'visible' : 'hidden' }">
           <img
-            :src="layers.s2Scene"
+            v-bind="layerAttrs(layers.s2Scene)"
+            :data-layer="layers.s2Scene"
             alt="Sunlit Victorian glasshouse interior with iron plant tables and ferns"
             class="layer-plate z-scene"
             :style="s2SceneStyle"
           />
           <img
-            :src="layers.s2Mid"
+            v-bind="layerAttrs(layers.s2Mid)"
+            :data-layer="layers.s2Mid"
             alt=""
             aria-hidden="true"
             class="layer-plate z-mid"
             :style="s2MidStyle"
           />
           <img
-            :src="layers.s2Near"
+            v-bind="layerAttrs(layers.s2Near)"
+            :data-layer="layers.s2Near"
             alt=""
             aria-hidden="true"
             class="layer-plate z-near"
@@ -899,20 +941,23 @@ onBeforeUnmount(() => {
         <!-- SCENE 3: THE HERBARIUM STUDIO (clipped behind T2 pillar wipe) -->
         <div class="scene-group scene-s3" :style="s3ClipStyle">
           <img
-            :src="layers.s3Scene"
+            v-bind="layerAttrs(layers.s3Scene)"
+            :data-layer="layers.s3Scene"
             alt="Stone-walled botanical studio with arched window onto a sunlit courtyard"
             class="layer-plate z-scene"
             :style="s3SceneStyle"
           />
           <img
-            :src="layers.s3Mid"
+            v-bind="layerAttrs(layers.s3Mid)"
+            :data-layer="layers.s3Mid"
             alt=""
             aria-hidden="true"
             class="layer-plate z-mid"
             :style="s3MidStyle"
           />
           <img
-            :src="layers.s3Near"
+            v-bind="layerAttrs(layers.s3Near)"
+            :data-layer="layers.s3Near"
             alt=""
             aria-hidden="true"
             class="layer-plate z-near"
@@ -922,7 +967,8 @@ onBeforeUnmount(() => {
 
         <!-- TRANSITION 2->3: SOLID LIMESTONE & CAST-IRON PIER -->
         <img
-          :src="layers.t2Pillar"
+          v-bind="layerAttrs(layers.t2Pillar)"
+          :data-layer="layers.t2Pillar"
           alt=""
           aria-hidden="true"
           class="layer-plate z-wipe"
@@ -932,20 +978,23 @@ onBeforeUnmount(() => {
         <!-- SCENE 4: THE MOSS & WATER COURTYARD (clipped behind T3 horizontal ledge) -->
         <div class="scene-group scene-s4" :style="s4ClipStyle">
           <img
-            :src="layers.s4Scene"
+            v-bind="layerAttrs(layers.s4Scene)"
+            :data-layer="layers.s4Scene"
             alt="Sunken limestone courtyard reflecting pool with stepping stones and ferns"
             class="layer-plate z-scene"
             :style="s4SceneStyle"
           />
           <img
-            :src="layers.s4Mid"
+            v-bind="layerAttrs(layers.s4Mid)"
+            :data-layer="layers.s4Mid"
             alt=""
             aria-hidden="true"
             class="layer-plate z-mid"
             :style="s4MidStyle"
           />
           <img
-            :src="layers.s4Near"
+            v-bind="layerAttrs(layers.s4Near)"
+            :data-layer="layers.s4Near"
             alt=""
             aria-hidden="true"
             class="layer-plate z-near"
@@ -955,7 +1004,8 @@ onBeforeUnmount(() => {
 
         <!-- TRANSITION 3->4: HORIZONTAL MOSSY LIMESTONE PARAPET -->
         <img
-          :src="layers.t3Ledge"
+          v-bind="layerAttrs(layers.t3Ledge)"
+          :data-layer="layers.t3Ledge"
           alt=""
           aria-hidden="true"
           class="layer-plate z-wipe"
@@ -965,20 +1015,23 @@ onBeforeUnmount(() => {
         <!-- SCENE 5: FINALE GOLDEN-HOUR TERRACE -->
         <div class="scene-group scene-s5" :style="{ visibility: s5Active ? 'visible' : 'hidden' }">
           <img
-            :src="layers.s5Scene"
+            v-bind="layerAttrs(layers.s5Scene)"
+            :data-layer="layers.s5Scene"
             alt="Terraced hillside botanical garden in amber twilight beneath deep forest canopy"
             class="layer-plate z-scene"
             :style="s5SceneStyle"
           />
           <img
-            :src="layers.s5Mid"
+            v-bind="layerAttrs(layers.s5Mid)"
+            :data-layer="layers.s5Mid"
             alt=""
             aria-hidden="true"
             class="layer-plate z-mid"
             :style="s5MidStyle"
           />
           <img
-            :src="layers.s5Near"
+            v-bind="layerAttrs(layers.s5Near)"
+            :data-layer="layers.s5Near"
             alt=""
             aria-hidden="true"
             class="layer-plate z-near"
@@ -988,14 +1041,16 @@ onBeforeUnmount(() => {
 
         <!-- TRANSITION 4->5: SYMMETRICAL PARTING WOOD GARDEN SHUTTERS -->
         <img
-          :src="layers.t4Left"
+          v-bind="layerAttrs(layers.t4Left)"
+          :data-layer="layers.t4Left"
           alt=""
           aria-hidden="true"
           class="layer-plate z-wipe-doors"
           :style="t4LeftDoorStyle"
         />
         <img
-          :src="layers.t4Right"
+          v-bind="layerAttrs(layers.t4Right)"
+          :data-layer="layers.t4Right"
           alt=""
           aria-hidden="true"
           class="layer-plate z-wipe-doors"
@@ -1039,13 +1094,7 @@ onBeforeUnmount(() => {
           :data-tone="headerTone"
           :inert="!showHeader || undefined"
         >
-          <button
-            type="button"
-            class="corner-brand"
-            @click="scrollToP(0)"
-          >
-            Saki
-          </button>
+          <button type="button" class="corner-brand" @click="scrollToP(0)">Saki</button>
 
           <div class="corner-actions">
             <button
@@ -1056,21 +1105,13 @@ onBeforeUnmount(() => {
               :title="world.soundscapeEnabled ? '关闭空间声场' : '开启 5 幕空间声场'"
               @click="toggleSoundscape"
             >
-              <span class="sound-bars" aria-hidden="true">
-                <i /><i /><i />
-              </span>
+              <span class="sound-bars" aria-hidden="true"> <i /><i /><i /> </span>
               <span>{{ world.soundscapeEnabled ? '声景开' : '声景' }}</span>
             </button>
-            <button
-              type="button"
-              class="corner-btn"
-              @click="openDialog(indexDialogRef)"
-            >
+            <button type="button" class="corner-btn" @click="openDialog(indexDialogRef)">
               Index
             </button>
-            <RouterLink to="/posts" class="corner-btn corner-btn--solid">
-              Notes
-            </RouterLink>
+            <RouterLink to="/posts" class="corner-btn corner-btn--solid"> Notes </RouterLink>
           </div>
         </header>
 
@@ -1127,7 +1168,8 @@ onBeforeUnmount(() => {
         >
           <h2 class="beat-heading beat-heading--dark">Software grown like a walled garden</h2>
           <p class="beat-body beat-body--dark">
-            Local-first AI Agent runtimes, Rust developer bridges, and Vue 3 + FastAPI full-stack tools built with clear contracts and real-world evaluation.
+            Local-first AI Agent runtimes, Rust developer bridges, and Vue 3 + FastAPI full-stack
+            tools built with clear contracts and real-world evaluation.
           </p>
           <div class="beat-actions">
             <RouterLink to="/about" class="action-btn action-btn--dark">
@@ -1137,14 +1179,11 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Scene 3 Copy Pocket (Right Deep Olive Plaster Wall) -->
-        <section
-          class="beat-copy beat-copy--s3"
-          :style="s3CopyStyle"
-          aria-label="Herbarium Studio"
-        >
+        <section class="beat-copy beat-copy--s3" :style="s3CopyStyle" aria-label="Herbarium Studio">
           <h2 class="beat-heading beat-heading--light">Pressed specimens from the bench</h2>
           <p class="beat-body beat-body--light">
-            From saki-bot's sandboxed local agent runtime and GeminiLink's Rust bridge to SakiFlow and SakiVault, every tool here is built for real daily workflows.
+            From saki-bot's sandboxed local agent runtime and GeminiLink's Rust bridge to SakiFlow
+            and SakiVault, every tool here is built for real daily workflows.
           </p>
           <div class="beat-actions">
             <button
@@ -1168,14 +1207,11 @@ onBeforeUnmount(() => {
         >
           <h2 class="beat-heading beat-heading--dark">Field notes written by hand</h2>
           <p class="beat-body beat-body--dark">
-            Long-form essays on FastAPI services, SQL indexing, shader light, and the craft of shipping calm software without visual noise.
+            Long-form essays on FastAPI services, SQL indexing, shader light, and the craft of
+            shipping calm software without visual noise.
           </p>
           <div class="beat-actions">
-            <button
-              type="button"
-              class="action-btn action-btn--dark"
-              @click="openNotesDialog"
-            >
+            <button type="button" class="action-btn action-btn--dark" @click="openNotesDialog">
               Latest Notes
             </button>
             <RouterLink to="/posts" class="action-btn action-btn--dark-outline">
@@ -1194,12 +1230,11 @@ onBeforeUnmount(() => {
             Step through the terrace gate
           </h2>
           <p class="beat-body beat-body--light beat-body--finale">
-            Browse the journal, inspect the full engineering portfolio, or summon the command line to explore every corner of the studio.
+            Browse the journal, inspect the full engineering portfolio, or summon the command line
+            to explore every corner of the studio.
           </p>
           <div class="beat-actions beat-actions--center">
-            <RouterLink to="/posts" class="action-btn action-btn--light">
-              Read Notes
-            </RouterLink>
+            <RouterLink to="/posts" class="action-btn action-btn--light"> Read Notes </RouterLink>
             <RouterLink to="/projects" class="action-btn action-btn--light-outline">
               Browse Works
             </RouterLink>
@@ -1221,7 +1256,7 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <div class="garden-stem-track">
-            <div class="garden-stem-fill" :style="{ height: `${(p * 100).toFixed(2)}%` }" />
+            <div class="garden-stem-fill" :style="{ '--stem-progress': p }" aria-hidden="true" />
           </div>
           <span
             v-for="chapter in CHAPTERS"
@@ -1304,7 +1339,11 @@ onBeforeUnmount(() => {
 
         <div class="dialog-head folio-head">
           <div>
-            <span class="folio-eyebrow">HERBARIUM SPECIMEN FOLIO · PLATE 0{{ activeSpecimenIndex + 1 }} / 0{{ featuredWorks.length }}</span>
+            <span class="folio-eyebrow"
+              >HERBARIUM SPECIMEN FOLIO · PLATE 0{{ activeSpecimenIndex + 1 }} / 0{{
+                featuredWorks.length
+              }}</span
+            >
             <h3 id="dlg-works-title" class="dialog-title">Selected Works</h3>
           </div>
           <button
@@ -1320,13 +1359,21 @@ onBeforeUnmount(() => {
         <div class="folio-spread">
           <!-- Left Page: Pressed Specimen Plate & Metadata -->
           <div class="folio-page folio-page--left">
-            <div class="specimen-stamp">{{ activeSpecimen.year }} · {{ activeSpecimen.statusLabel }}</div>
+            <div class="specimen-stamp">
+              {{ activeSpecimen.year }} · {{ activeSpecimen.statusLabel }}
+            </div>
             <h4 class="specimen-title">{{ activeSpecimen.title }}</h4>
             <p class="specimen-sub">{{ activeSpecimen.subtitle }}</p>
             <p class="specimen-desc">{{ activeSpecimen.description }}</p>
-            <p v-if="activeSpecimen.metrics" class="specimen-metrics">{{ activeSpecimen.metrics }}</p>
+            <p v-if="activeSpecimen.metrics" class="specimen-metrics">
+              {{ activeSpecimen.metrics }}
+            </p>
             <div class="specimen-tags">
-              <span v-for="tech in activeSpecimen.tags.slice(0, 4)" :key="tech" class="specimen-tag">
+              <span
+                v-for="tech in activeSpecimen.tags.slice(0, 4)"
+                :key="tech"
+                class="specimen-tag"
+              >
                 {{ tech }}
               </span>
             </div>
@@ -1367,7 +1414,9 @@ onBeforeUnmount(() => {
 
         <div class="dialog-foot folio-foot">
           <div class="folio-pager">
-            <button type="button" class="dialog-chip" @click="turnSpecimenPage(-1)">← 上一页</button>
+            <button type="button" class="dialog-chip" @click="turnSpecimenPage(-1)">
+              ← 上一页
+            </button>
             <button type="button" class="dialog-chip" @click="turnSpecimenPage(1)">下一页 →</button>
           </div>
           <RouterLink
@@ -1419,8 +1468,12 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <p v-else class="dialog-empty">
-          <template v-if="notesStatus === 'loading'">Loading recent entries from the garden...</template>
-          <template v-else-if="notesStatus === 'error'">Journal entries could not be reached right now.</template>
+          <template v-if="notesStatus === 'loading'"
+            >Loading recent entries from the garden...</template
+          >
+          <template v-else-if="notesStatus === 'error'"
+            >Journal entries could not be reached right now.</template
+          >
           <template v-else>First notes are being bound into the archive.</template>
         </p>
 
@@ -1460,7 +1513,9 @@ onBeforeUnmount(() => {
   place-items: center;
   background: #182017;
   color: #f4efe6;
-  transition: opacity 420ms ease, visibility 420ms ease;
+  transition:
+    opacity 420ms ease,
+    visibility 420ms ease;
 }
 
 .stage-loader.is-hidden {
@@ -1499,11 +1554,21 @@ onBeforeUnmount(() => {
   isolation: isolate;
 }
 
-.scene-s1 { z-index: 1; }
-.scene-s2 { z-index: 2; }
-.scene-s3 { z-index: 3; }
-.scene-s4 { z-index: 4; }
-.scene-s5 { z-index: 5; }
+.scene-s1 {
+  z-index: 1;
+}
+.scene-s2 {
+  z-index: 2;
+}
+.scene-s3 {
+  z-index: 3;
+}
+.scene-s4 {
+  z-index: 4;
+}
+.scene-s5 {
+  z-index: 5;
+}
 
 .layer-plate {
   position: absolute;
@@ -1593,7 +1658,9 @@ onBeforeUnmount(() => {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 320ms ease, visibility 320ms ease;
+  transition:
+    opacity 320ms ease,
+    visibility 320ms ease;
 }
 
 .corner-header.is-visible {
@@ -1661,7 +1728,10 @@ onBeforeUnmount(() => {
   border: 1px solid #2b382a;
   background: #f4efe6;
   color: #162017;
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, background-color 180ms ease;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 
 .corner-btn--solid {
@@ -1775,7 +1845,10 @@ onBeforeUnmount(() => {
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, background-color 180ms ease;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 
 .action-btn:hover {
@@ -1997,8 +2070,12 @@ onBeforeUnmount(() => {
 
 .garden-stem-fill {
   width: 100%;
+  height: 100%;
+  transform-origin: top center;
+  transform: scaleY(var(--stem-progress, 0));
   background: #e2857a;
-  transition: height 80ms linear;
+  transition: transform 80ms linear;
+  will-change: transform;
 }
 
 .garden-stem[data-tone='dark'] .garden-stem-fill {
@@ -2014,7 +2091,10 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%) scale(0.75);
   border: 1px solid rgba(244, 239, 230, 0.55);
   background: transparent;
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), background-color 240ms ease, border-color 240ms ease;
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 240ms ease,
+    border-color 240ms ease;
 }
 
 .garden-stem[data-tone='dark'] .garden-stem-dot {
@@ -2097,7 +2177,8 @@ onBeforeUnmount(() => {
   height: 4px;
   border-radius: 1px;
   background: currentColor;
-  transition: height 200ms ease;
+  transform-origin: bottom center;
+  transition: transform 200ms ease;
 }
 
 .corner-btn--sound.is-active .sound-bars i:nth-child(1) {
@@ -2113,8 +2194,12 @@ onBeforeUnmount(() => {
 }
 
 @keyframes sound-bar {
-  from { height: 3px; }
-  to { height: 11px; }
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(2.75);
+  }
 }
 
 /* Diegetic Scene Hotspots (World-embedded brass markers) */
@@ -2152,8 +2237,14 @@ onBeforeUnmount(() => {
 }
 
 @keyframes pin-ripple {
-  0% { transform: scale(0.65); opacity: 0.9; }
-  100% { transform: scale(1.9); opacity: 0; }
+  0% {
+    transform: scale(0.65);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
 }
 
 .pin-tag {
@@ -2169,7 +2260,10 @@ onBeforeUnmount(() => {
   opacity: 0.78;
   transform: translateX(-2px);
   backdrop-filter: blur(8px);
-  transition: opacity 220ms ease, transform 220ms ease, border-color 220ms ease;
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease,
+    border-color 220ms ease;
 }
 
 .diegetic-pin:hover .pin-tag,
@@ -2204,8 +2298,14 @@ onBeforeUnmount(() => {
   width: min(56rem, 94vw);
   border-radius: 10px;
   border: 1px solid #bca989;
-  background:
-    linear-gradient(90deg, #f3ecde 0%, #f8f3e8 47%, #dfd3be 50%, #f7f1e5 53%, #f2eadb 100%);
+  background: linear-gradient(
+    90deg,
+    #f3ecde 0%,
+    #f8f3e8 47%,
+    #dfd3be 50%,
+    #f7f1e5 53%,
+    #f2eadb 100%
+  );
   box-shadow:
     0 32px 84px rgba(10, 16, 10, 0.58),
     inset 0 0 0 6px rgba(188, 169, 137, 0.22);
@@ -2228,7 +2328,13 @@ onBeforeUnmount(() => {
   bottom: 0;
   left: 50%;
   width: 2px;
-  background: linear-gradient(180deg, transparent, rgba(84, 68, 46, 0.28) 12%, rgba(84, 68, 46, 0.28) 88%, transparent);
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(84, 68, 46, 0.28) 12%,
+    rgba(84, 68, 46, 0.28) 88%,
+    transparent
+  );
   pointer-events: none;
 }
 
@@ -2245,7 +2351,9 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 2.2rem;
-  transition: opacity 200ms ease, transform 220ms ease;
+  transition:
+    opacity 200ms ease,
+    transform 220ms ease;
 }
 
 .folio-book.is-flipping .folio-spread {
@@ -2295,7 +2403,7 @@ onBeforeUnmount(() => {
 .specimen-metrics {
   margin: 0;
   padding: 0.48rem 0.7rem;
-  border-left: 3px solid #2b4a33;
+  border: 1px solid rgba(43, 74, 51, 0.22);
   background: rgba(35, 50, 35, 0.08);
   font-family: var(--font-mono, monospace);
   font-size: 0.74rem;
