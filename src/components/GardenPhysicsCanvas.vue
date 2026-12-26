@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useWorldStore, type WaterLantern } from '@/stores/world'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 import { soundscape } from '@/lib/soundscape'
 
 const props = defineProps<{
@@ -42,7 +43,9 @@ interface WaterRipple {
   speed: number
 }
 
-let rafId: number | null = null
+let physicsTask: AnimationTaskHandle | null = null
+let lanternGlowSprite: HTMLCanvasElement | null = null
+let canvasCleared = true
 let cw = 0
 let ch = 0
 let dpr = 1
@@ -53,7 +56,7 @@ let pointerVy = 0
 let lastTrailRippleAt = 0
 
 let motes: DustMote[] = []
-let ripples: WaterRipple[] = []
+const ripples: WaterRipple[] = []
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const smoothstep = (t: number) => {
@@ -101,13 +104,52 @@ function resize() {
   if (motes.length === 0) initMotes(cw, ch)
 }
 
-function drawGodRays(ctx: CanvasRenderingContext2D, t: number) {
-  const p = props.progress
-  // Glasshouse warm ivory sunbeams (S2) & Sunset Terrace amber rays (S5)
+function godRayWeights(p: number): { s2Weight: number; s5Weight: number; weight: number } {
   const s2Weight =
     p >= 0.19 && p <= 0.43 ? Math.sin(clamp((p - 0.19) / 0.24, 0, 1) * Math.PI) : 0
   const s5Weight = p >= 0.85 ? smoothstep((p - 0.85) / 0.08) : 0
-  const weight = Math.max(s2Weight, s5Weight)
+  return { s2Weight, s5Weight, weight: Math.max(s2Weight, s5Weight) }
+}
+
+function needsPhysicsLoop(): boolean {
+  if (props.reducedMotion || props.screenshotMode) return false
+  if (!world.webglActive) return true
+  return godRayWeights(props.progress).weight > 0.01 || isCourtyard.value
+}
+
+function createLanternGlowSprite(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  const offscreen = document.createElement('canvas')
+  offscreen.width = 128
+  offscreen.height = 44
+  const sctx = offscreen.getContext('2d')
+  if (!sctx) return null
+  sctx.scale(2, 2)
+  const refGrad = sctx.createRadialGradient(32, 9, 1, 32, 11, 32)
+  refGrad.addColorStop(0, 'rgba(255, 216, 138, 0.45)')
+  refGrad.addColorStop(0.55, 'rgba(244, 178, 92, 0.16)')
+  refGrad.addColorStop(1, 'rgba(244, 178, 92, 0)')
+  sctx.fillStyle = refGrad
+  sctx.beginPath()
+  sctx.ellipse(32, 11, 32, 11, 0, 0, Math.PI * 2)
+  sctx.fill()
+  return offscreen
+}
+
+function clearPhysicsCanvasOnce() {
+  if (canvasCleared) return
+  const canvas = canvasRef.value
+  const ctx = canvas?.getContext('2d')
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, cw, ch)
+  }
+  canvasCleared = true
+}
+
+function drawGodRays(ctx: CanvasRenderingContext2D, t: number) {
+  // Glasshouse warm ivory sunbeams (S2) & Sunset Terrace amber rays (S5)
+  const { s2Weight, s5Weight, weight } = godRayWeights(props.progress)
   if (weight <= 0.01) return
 
   const isSunset = s5Weight >= s2Weight
@@ -234,19 +276,17 @@ function drawCourtyardWater(ctx: CanvasRenderingContext2D, t: number) {
   }
 
   // Water reflection shimmer underneath each floating lantern
-  for (const l of world.lanterns) {
-    const lx = l.x * cw + Math.sin(t * 0.55 + l.seed) * 6
-    const ly = l.y * ch + Math.cos(t * 0.75 + l.seed) * 2.5
-    const pulse = 0.75 + 0.25 * Math.sin(t * 2.4 + l.seed)
+  if (lanternGlowSprite && world.lanterns.length > 0) {
+    ctx.save()
+    for (const l of world.lanterns) {
+      const lx = l.x * cw + Math.sin(t * 0.55 + l.seed) * 6
+      const ly = l.y * ch + Math.cos(t * 0.75 + l.seed) * 2.5
+      const pulse = 0.75 + 0.25 * Math.sin(t * 2.4 + l.seed)
 
-    const refGrad = ctx.createRadialGradient(lx, ly + 8, 1, lx, ly + 10, 32)
-    refGrad.addColorStop(0, `rgba(255, 216, 138, ${(0.45 * pulse).toFixed(3)})`)
-    refGrad.addColorStop(0.55, `rgba(244, 178, 92, ${(0.16 * pulse).toFixed(3)})`)
-    refGrad.addColorStop(1, 'rgba(244, 178, 92, 0)')
-    ctx.fillStyle = refGrad
-    ctx.beginPath()
-    ctx.ellipse(lx, ly + 10, 32, 11, 0, 0, Math.PI * 2)
-    ctx.fill()
+      ctx.globalAlpha = pulse
+      ctx.drawImage(lanternGlowSprite, lx - 32, ly - 1, 64, 22)
+    }
+    ctx.restore()
   }
 }
 
@@ -305,15 +345,38 @@ function submitLantern() {
 
 let cleanup: (() => void) | null = null
 
+function syncPhysicsLoop() {
+  if (!physicsTask) return
+  if (needsPhysicsLoop()) {
+    physicsTask.start()
+  } else {
+    physicsTask.pause()
+    clearPhysicsCanvasOnce()
+  }
+}
+
+watch(
+  () => [props.progress, world.webglActive, props.reducedMotion, props.screenshotMode],
+  () => {
+    syncPhysicsLoop()
+  },
+)
+
 onMounted(() => {
   resize()
   if (props.reducedMotion || props.screenshotMode) return
+
+  lanternGlowSprite = createLanternGlowSprite()
 
   const onResize = () => resize()
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('pointermove', handlePondPointerMove, { passive: true })
 
   const loop = (now: number) => {
+    if (!needsPhysicsLoop()) {
+      clearPhysicsCanvasOnce()
+      return false
+    }
     const canvas = canvasRef.value
     const ctx = canvas?.getContext('2d')
     if (ctx) {
@@ -325,22 +388,28 @@ onMounted(() => {
         drawDustAndPetals(ctx, t)
       }
       drawCourtyardWater(ctx, t)
+      canvasCleared = false
     }
     pointerVx *= 0.85
     pointerVy *= 0.85
-    rafId = requestAnimationFrame(loop)
+    return true
   }
-  rafId = requestAnimationFrame(loop)
+
+  physicsTask = animationScheduler.register(loop, { immediate: false })
+  syncPhysicsLoop()
 
   cleanup = () => {
     window.removeEventListener('resize', onResize)
     window.removeEventListener('pointermove', handlePondPointerMove)
-    if (rafId !== null) cancelAnimationFrame(rafId)
+    physicsTask?.dispose()
+    physicsTask = null
+    lanternGlowSprite = null
   }
 })
 
 onBeforeUnmount(() => {
   cleanup?.()
+  lanternGlowSprite = null
 })
 </script>
 

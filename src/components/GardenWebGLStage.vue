@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { createGardenWebGL, type GardenWebGLController } from '@/lib/gardenWebGL'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 import { useWorldStore } from '@/stores/world'
 
 const props = defineProps<{
@@ -15,7 +16,7 @@ const world = useWorldStore()
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
 let ctrl: GardenWebGLController | null = null
-let rafId: number | null = null
+let renderTask: AnimationTaskHandle | null = null
 let cleanup: (() => void) | null = null
 
 let mouseNormX = 0.5
@@ -95,9 +96,8 @@ onMounted(() => {
     })
     mouseVelX *= 0.85
     mouseVelY *= 0.85
-    rafId = requestAnimationFrame(renderFrame)
   }
-  rafId = requestAnimationFrame(renderFrame)
+  renderTask = animationScheduler.register(renderFrame, { immediate: true })
 
   cleanup = () => {
     window.removeEventListener('resize', onResize)
@@ -105,7 +105,8 @@ onMounted(() => {
     window.removeEventListener('saki:pond-ripple', onPondRipple)
     window.removeEventListener('keydown', onKeyDown)
     window.removeEventListener('keyup', onKeyUp)
-    if (rafId !== null) cancelAnimationFrame(rafId)
+    renderTask?.dispose()
+    renderTask = null
   }
 })
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 
 /**
  * 禅意高精流体磁吸浮标 (Zen Dual-Core Magnetic Cursor):
@@ -24,7 +25,7 @@ const supportsPopover =
 
 const active = ref(false)
 let cleanupFns: (() => void)[] = []
-let rafId = 0
+let cursorTask: AnimationTaskHandle | null = null
 
 function promoteCursorToTopLayer() {
   if (!supportsPopover) return false
@@ -143,7 +144,9 @@ onMounted(() => {
   let isPressed = false
   let inTextInput = false
   let magneticEl: HTMLElement | null = null
+  let cachedMagneticRect: DOMRect | null = null
 
+  const SETTLE_EPSILON = 0.15
   const BASE_SIZE = 32
   let currentTargetW = BASE_SIZE
   let currentTargetH = BASE_SIZE
@@ -162,11 +165,13 @@ onMounted(() => {
 
     if (inTextInput) {
       magneticEl = null
+      cachedMagneticRect = null
       if (dotEl.value) {
         dotEl.value.style.opacity = '0'
         dotEl.value.classList.remove('is-magnetic')
       }
       if (ringEl.value) ringEl.value.style.opacity = '0'
+      cursorTask?.pause()
       return
     }
 
@@ -184,6 +189,7 @@ onMounted(() => {
 
       if (isCompact) {
         magneticEl = interactive
+        cachedMagneticRect = rect
         const comp = window.getComputedStyle(interactive)
         currentTargetW = Math.round(rect.width + 12)
         currentTargetH = Math.round(rect.height + 8)
@@ -202,6 +208,7 @@ onMounted(() => {
       } else {
         // 大面积交互容器（如全宽列表项、作品行）
         magneticEl = null
+        cachedMagneticRect = null
         currentTargetW = 54
         currentTargetH = 54
         currentTargetRadius = '50%'
@@ -219,6 +226,7 @@ onMounted(() => {
       }
     } else {
       magneticEl = null
+      cachedMagneticRect = null
       currentTargetW = BASE_SIZE
       currentTargetH = BASE_SIZE
       currentTargetRadius = '50%'
@@ -257,64 +265,97 @@ onMounted(() => {
         dotY = mouseY
       }
     }
+
+    cursorTask?.wake()
   }
 
   const onOver = (event: PointerEvent) => {
     updateInteractiveState(event.target as HTMLElement | null)
+    if (visible && !inTextInput) {
+      cursorTask?.wake()
+    }
   }
 
   const onLeave = () => {
     visible = false
     magneticEl = null
+    cachedMagneticRect = null
     if (dotEl.value) {
       dotEl.value.style.opacity = '0'
       dotEl.value.classList.remove('is-magnetic')
     }
     if (ringEl.value) ringEl.value.style.opacity = '0'
+    cursorTask?.pause()
   }
 
   const onDown = () => {
     if (inTextInput) return
     isPressed = true
+    cursorTask?.wake()
   }
 
   const onUp = () => {
     isPressed = false
+    if (visible && !inTextInput) {
+      cursorTask?.wake()
+    }
+  }
+
+  const onBoundsRefresh = () => {
+    if (!magneticEl) return
+    if (!magneticEl.isConnected) {
+      magneticEl = null
+      cachedMagneticRect = null
+      if (visible && !inTextInput) {
+        cursorTask?.wake()
+      }
+      return
+    }
+    cachedMagneticRect = magneticEl.getBoundingClientRect()
+    if (visible && !inTextInput) {
+      cursorTask?.wake()
+    }
   }
 
   // RAF 双核动力学物理循环
   const render = () => {
-    if (!active.value) return
+    if (!active.value || !visible || inTextInput) return false
 
     let targetRingX = mouseX
     let targetRingY = mouseY
     let targetDotX = mouseX
     let targetDotY = mouseY
 
-    if (magneticEl && magneticEl.isConnected) {
-      const rect = magneticEl.getBoundingClientRect()
-      // 若指针已经飞出元素边缘超过 36px，释放磁吸回退到自由模式
-      const isOutside =
-        mouseX < rect.left - 36 ||
-        mouseX > rect.right + 36 ||
-        mouseY < rect.top - 36 ||
-        mouseY > rect.bottom + 36
-
-      if (isOutside) {
+    if (magneticEl) {
+      if (!magneticEl.isConnected || !cachedMagneticRect) {
         magneticEl = null
-        if (dotEl.value) dotEl.value.classList.remove('is-magnetic')
-        updateInteractiveState(document.elementFromPoint(mouseX, mouseY) as HTMLElement | null)
+        cachedMagneticRect = null
       } else {
-        const centerX = rect.left + rect.width / 2
-        const centerY = rect.top + rect.height / 2
+        const rect = cachedMagneticRect
+        // 若指针已经飞出元素边缘超过 36px，释放磁吸回退到自由模式
+        const isOutside =
+          mouseX < rect.left - 36 ||
+          mouseX > rect.right + 36 ||
+          mouseY < rect.top - 36 ||
+          mouseY > rect.bottom + 36
 
-        // 外环磁吸：吸向几何中心，保留 24% 鼠标弹性偏移
-        targetRingX = centerX + (mouseX - centerX) * 0.24
-        targetRingY = centerY + (mouseY - centerY) * 0.24
+        if (isOutside) {
+          magneticEl = null
+          cachedMagneticRect = null
+          if (dotEl.value) dotEl.value.classList.remove('is-magnetic')
+          updateInteractiveState(document.elementFromPoint(mouseX, mouseY) as HTMLElement | null)
+        } else {
+          const centerX = rect.left + rect.width / 2
+          const centerY = rect.top + rect.height / 2
 
-        // 准心高亮点磁吸：更深地沉入组件几何重心，保留 18% 鼠标弹性张力
-        targetDotX = centerX + (mouseX - centerX) * 0.18
-        targetDotY = centerY + (mouseY - centerY) * 0.18
+          // 外环磁吸：吸向几何中心，保留 24% 鼠标弹性偏移
+          targetRingX = centerX + (mouseX - centerX) * 0.24
+          targetRingY = centerY + (mouseY - centerY) * 0.24
+
+          // 准心高亮点磁吸：更深地沉入组件几何重心，保留 18% 鼠标弹性张力
+          targetDotX = centerX + (mouseX - centerX) * 0.18
+          targetDotY = centerY + (mouseY - centerY) * 0.18
+        }
       }
     }
 
@@ -339,6 +380,22 @@ onMounted(() => {
       }
     }
 
+    const ringSettled =
+      Math.abs(targetRingX - ringX) <= SETTLE_EPSILON &&
+      Math.abs(targetRingY - ringY) <= SETTLE_EPSILON
+    const dotSettled =
+      Math.abs(targetDotX - dotX) <= SETTLE_EPSILON &&
+      Math.abs(targetDotY - dotY) <= SETTLE_EPSILON
+
+    if (ringSettled) {
+      ringX = targetRingX
+      ringY = targetRingY
+    }
+    if (dotSettled) {
+      dotX = targetDotX
+      dotY = targetDotY
+    }
+
     // 渲染外环
     if (ringEl.value && visible && !inTextInput) {
       const rx = ringX.toFixed(2)
@@ -355,25 +412,32 @@ onMounted(() => {
       dotEl.value.style.transform = `translate3d(${dx}px, ${dy}px, 0) translate(-50%, -50%) ${dotScale}`
     }
 
-    rafId = requestAnimationFrame(render)
+    return !(ringSettled && dotSettled)
   }
 
-  rafId = requestAnimationFrame(render)
+  cursorTask = animationScheduler.register(render, { immediate: false })
 
   document.addEventListener('pointermove', onMove, { passive: true })
   document.addEventListener('pointerover', onOver, { passive: true })
   document.addEventListener('pointerdown', onDown, { passive: true })
   document.addEventListener('pointerup', onUp, { passive: true })
   document.documentElement.addEventListener('pointerleave', onLeave)
+  window.addEventListener('scroll', onBoundsRefresh, { passive: true, capture: true })
+  window.addEventListener('resize', onBoundsRefresh, { passive: true })
 
   cleanupFns = [
-    () => cancelAnimationFrame(rafId),
+    () => {
+      cursorTask?.dispose()
+      cursorTask = null
+    },
     () => dialogObserver?.disconnect(),
     () => document.removeEventListener('pointermove', onMove),
     () => document.removeEventListener('pointerover', onOver),
     () => document.removeEventListener('pointerdown', onDown),
     () => document.removeEventListener('pointerup', onUp),
     () => document.documentElement.removeEventListener('pointerleave', onLeave),
+    () => window.removeEventListener('scroll', onBoundsRefresh, true),
+    () => window.removeEventListener('resize', onBoundsRefresh),
     () => document.documentElement.classList.remove('cursor-fx', 'cursor-fx-dialog-fallback'),
   ]
 })
@@ -381,7 +445,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cleanupFns.forEach((fn) => fn())
   cleanupFns = []
-  if (rafId) cancelAnimationFrame(rafId)
+  cursorTask?.dispose()
+  cursorTask = null
 })
 </script>
 

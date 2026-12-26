@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { coverSizes, layerSrc, layerSrcset, type LayerName } from '@/lib/layers'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 
 interface RoomSpec {
   id: string
@@ -87,9 +88,10 @@ const activeRoom = computed<RoomSpec>(() => {
   return ROOMS.terrace!
 })
 
+const POINTER_EPSILON = 0.001
 const pointer = ref({ x: 0, y: 0 })
 let target = { x: 0, y: 0 }
-let rafId: number | null = null
+let pointerTask: AnimationTaskHandle | null = null
 let cleanup: (() => void) | null = null
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -115,26 +117,37 @@ onMounted(() => {
 
   if (reduced || !fine) return
 
+  const tick = () => {
+    const dx = target.x - pointer.value.x
+    const dy = target.y - pointer.value.y
+    if (Math.abs(dx) <= POINTER_EPSILON && Math.abs(dy) <= POINTER_EPSILON) {
+      if (pointer.value.x !== target.x || pointer.value.y !== target.y) {
+        pointer.value = { x: target.x, y: target.y }
+      }
+      return false
+    }
+    pointer.value = {
+      x: pointer.value.x + dx * 0.06,
+      y: pointer.value.y + dy * 0.06,
+    }
+    return true
+  }
+
+  pointerTask = animationScheduler.register(tick, { immediate: false })
+
   const onMove = (e: PointerEvent) => {
     target = {
       x: clamp((e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2, -1, 1),
       y: clamp((e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2, -1, 1),
     }
+    pointerTask?.wake()
   }
   window.addEventListener('pointermove', onMove, { passive: true })
 
-  const tick = () => {
-    pointer.value = {
-      x: pointer.value.x + (target.x - pointer.value.x) * 0.06,
-      y: pointer.value.y + (target.y - pointer.value.y) * 0.06,
-    }
-    rafId = requestAnimationFrame(tick)
-  }
-  rafId = requestAnimationFrame(tick)
-
   cleanup = () => {
     window.removeEventListener('pointermove', onMove)
-    if (rafId !== null) cancelAnimationFrame(rafId)
+    pointerTask?.dispose()
+    pointerTask = null
   }
 })
 

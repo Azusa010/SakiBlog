@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 
 const props = defineProps<{
   progress: number
@@ -10,11 +11,15 @@ const props = defineProps<{
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
-let rafId: number | null = null
+let growthTask: AnimationTaskHandle | null = null
 let width = 0
 let height = 0
 let dpr = 1
 const startTime = performance.now()
+
+const PETAL_SPRITE_DIM = 64
+const PETAL_BASE_SIZE = 24
+const petalSprites = new Map<string, HTMLCanvasElement>()
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const smoothstep = (t: number) => {
@@ -466,6 +471,44 @@ function drawHerbariumBud(
   ctx.restore()
 }
 
+function createPetalSprite(lightColor: string, shadowColor: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  const offscreen = document.createElement('canvas')
+  offscreen.width = PETAL_SPRITE_DIM
+  offscreen.height = PETAL_SPRITE_DIM
+  const sctx = offscreen.getContext('2d')
+  if (!sctx) return null
+
+  const size = PETAL_BASE_SIZE
+  const half = PETAL_SPRITE_DIM / 2
+  sctx.translate(half, half)
+
+  // Notched organic rose/peony petal silhouette with radial gradient highlight
+  sctx.beginPath()
+  sctx.moveTo(0, -size)
+  sctx.bezierCurveTo(size * 0.92, -size * 0.7, size * 0.85, size * 0.72, 0, size)
+  sctx.bezierCurveTo(-size * 0.85, size * 0.72, -size * 0.92, -size * 0.7, 0, -size)
+  sctx.closePath()
+
+  const grad = sctx.createRadialGradient(-size * 0.22, -size * 0.35, size * 0.1, 0, 0, size * 1.05)
+  grad.addColorStop(0, lightColor)
+  grad.addColorStop(1, shadowColor)
+  sctx.fillStyle = grad
+  sctx.fill()
+  return offscreen
+}
+
+function initPetalSprites() {
+  for (const scenePalette of SCENE_PETAL_PALETTES) {
+    for (const [lightColor, shadowColor] of scenePalette) {
+      const key = `${lightColor}|${shadowColor}`
+      if (petalSprites.has(key)) continue
+      const sprite = createPetalSprite(lightColor, shadowColor)
+      if (sprite) petalSprites.set(key, sprite)
+    }
+  }
+}
+
 function drawDepthPetal(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -477,24 +520,17 @@ function drawDepthPetal(
   shadowColor: string,
   opacity: number,
 ) {
+  const sprite = petalSprites.get(`${lightColor}|${shadowColor}`)
+  if (!sprite) return
+
   ctx.save()
   ctx.globalAlpha = opacity
   ctx.translate(x, y)
   ctx.rotate(rot)
   ctx.scale(1, Math.max(0.28, Math.abs(tilt)))
 
-  // Notched organic rose/peony petal silhouette with radial gradient highlight
-  ctx.beginPath()
-  ctx.moveTo(0, -size)
-  ctx.bezierCurveTo(size * 0.92, -size * 0.7, size * 0.85, size * 0.72, 0, size)
-  ctx.bezierCurveTo(-size * 0.85, size * 0.72, -size * 0.92, -size * 0.7, 0, -size)
-  ctx.closePath()
-
-  const grad = ctx.createRadialGradient(-size * 0.22, -size * 0.35, size * 0.1, 0, 0, size * 1.05)
-  grad.addColorStop(0, lightColor)
-  grad.addColorStop(1, shadowColor)
-  ctx.fillStyle = grad
-  ctx.fill()
+  const halfDraw = (size / PETAL_BASE_SIZE) * (PETAL_SPRITE_DIM / 2)
+  ctx.drawImage(sprite, -halfDraw, -halfDraw, halfDraw * 2, halfDraw * 2)
   ctx.restore()
 }
 
@@ -644,22 +680,20 @@ function drawFrame(now: number) {
 }
 
 function tick(now: number) {
-  drawFrame(now)
-  if (!props.reducedMotion && !props.screenshotMode) {
-    rafId = requestAnimationFrame(tick)
-  } else {
-    rafId = null
+  if (props.reducedMotion || props.screenshotMode) {
+    drawFrame(now)
+    return false
   }
+  drawFrame(now)
+  return true
 }
 
 function startOrRedraw() {
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId)
-    rafId = null
-  }
   drawFrame(performance.now())
   if (!props.reducedMotion && !props.screenshotMode) {
-    rafId = requestAnimationFrame(tick)
+    growthTask?.start()
+  } else {
+    growthTask?.pause()
   }
 }
 
@@ -691,6 +725,8 @@ watch(
 )
 
 onMounted(() => {
+  initPetalSprites()
+  growthTask = animationScheduler.register(tick, { immediate: false })
   handleResize()
   window.addEventListener('resize', handleResize, { passive: true })
   startOrRedraw()
@@ -698,7 +734,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
-  if (rafId !== null) cancelAnimationFrame(rafId)
+  growthTask?.dispose()
+  growthTask = null
+  petalSprites.clear()
 })
 </script>
 

@@ -18,6 +18,7 @@ import {
   type LayerName,
 } from '@/lib/layers'
 import { soundscape } from '@/lib/soundscape'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 import { useBootStore } from '@/stores/boot'
 import { useTerminalStore } from '@/stores/terminal'
 import { useWorldStore } from '@/stores/world'
@@ -658,7 +659,8 @@ function openTerminalFromFinale() {
 }
 
 // ---- Scroll, Pointer & QA Readiness ----
-let rafId: number | null = null
+const POINTER_EPSILON = 0.001
+let pointerTask: AnimationTaskHandle | null = null
 let targetPointer = { x: 0, y: 0 }
 let cleanupListeners: (() => void) | null = null
 
@@ -681,6 +683,7 @@ function updateFromScroll() {
     const targetBlur = clamp(velocity * 0.75, 0, 2.2)
     if (targetBlur > focusPullBlur.value) {
       focusPullBlur.value = targetBlur
+      pointerTask?.wake()
     }
     world.setScrollVelocity(clamp(velocity / 3.2, 0, 1))
   }
@@ -778,38 +781,57 @@ onMounted(async () => {
 
   const supportsFinePointer =
     typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches
+
+  const tickPointer = () => {
+    if (isReducedMotion.value || isScreenshotMode.value) return false
+
+    const dx = targetPointer.x - pointer.value.x
+    const dy = targetPointer.y - pointer.value.y
+    let pointerSettled = false
+    if (Math.abs(dx) <= POINTER_EPSILON && Math.abs(dy) <= POINTER_EPSILON) {
+      if (pointer.value.x !== targetPointer.x || pointer.value.y !== targetPointer.y) {
+        pointer.value = { x: targetPointer.x, y: targetPointer.y }
+      }
+      pointerSettled = true
+    } else {
+      pointer.value = {
+        x: pointer.value.x + dx * 0.08,
+        y: pointer.value.y + dy * 0.08,
+      }
+    }
+
+    if (focusPullBlur.value > 0.02) {
+      focusPullBlur.value *= 0.86
+    } else if (focusPullBlur.value !== 0) {
+      focusPullBlur.value = 0
+      world.setScrollVelocity(0)
+    }
+
+    return !(pointerSettled && focusPullBlur.value === 0)
+  }
+
+  if (!isReducedMotion.value && !isScreenshotMode.value) {
+    pointerTask = animationScheduler.register(tickPointer, { immediate: false })
+    if (focusPullBlur.value > 0) {
+      pointerTask.wake()
+    }
+  }
+
   const onPointerMove = (e: PointerEvent) => {
     if (!supportsFinePointer || isReducedMotion.value || isScreenshotMode.value) return
     targetPointer = {
       x: clamp((e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2, -1, 1),
       y: clamp((e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2, -1, 1),
     }
+    pointerTask?.wake()
   }
   window.addEventListener('pointermove', onPointerMove, { passive: true })
-
-  const tickPointer = () => {
-    if (!isReducedMotion.value && !isScreenshotMode.value) {
-      pointer.value = {
-        x: pointer.value.x + (targetPointer.x - pointer.value.x) * 0.08,
-        y: pointer.value.y + (targetPointer.y - pointer.value.y) * 0.08,
-      }
-      if (focusPullBlur.value > 0.02) {
-        focusPullBlur.value *= 0.86
-      } else if (focusPullBlur.value !== 0) {
-        focusPullBlur.value = 0
-        world.setScrollVelocity(0)
-      }
-    }
-    rafId = requestAnimationFrame(tickPointer)
-  }
-  if (!isReducedMotion.value && !isScreenshotMode.value) {
-    rafId = requestAnimationFrame(tickPointer)
-  }
 
   cleanupListeners = () => {
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('pointermove', onPointerMove)
-    if (rafId !== null) cancelAnimationFrame(rafId)
+    pointerTask?.dispose()
+    pointerTask = null
   }
 
   // Beat-0 gate: wait strictly for Beat-0 images (with 4s safety cap)
