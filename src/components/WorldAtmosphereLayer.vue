@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorldStore } from '@/stores/world'
+import { animationScheduler, type AnimationTaskHandle } from '@/lib/animationScheduler'
 import { soundscape } from '@/lib/soundscape'
 
 const world = useWorldStore()
@@ -47,13 +48,67 @@ interface Firefly {
   r: number
 }
 
-let rafId: number | null = null
+let canvasTask: AnimationTaskHandle | null = null
+let glassDropSprite: HTMLCanvasElement | null = null
+let fireflySprite: HTMLCanvasElement | null = null
 let rainDrops: RainDrop[] = []
 let glassDrops: GlassDrop[] = []
 let fireflies: Firefly[] = []
 let cw = 0
 let ch = 0
 let dpr = 1
+
+const DROP_SPRITE_DIM = 64
+const DROP_SPRITE_R = 24
+const FIREFLY_SPRITE_DIM = 64
+const FIREFLY_SPRITE_R = 30
+
+function createGlassDropSprite(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  const offscreen = document.createElement('canvas')
+  offscreen.width = DROP_SPRITE_DIM
+  offscreen.height = DROP_SPRITE_DIM
+  const sctx = offscreen.getContext('2d')
+  if (!sctx) return null
+
+  const c = DROP_SPRITE_DIM / 2
+  const r = DROP_SPRITE_R
+  const grad = sctx.createRadialGradient(c - r * 0.35, c - r * 0.35, r * 0.1, c, c, r)
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)')
+  grad.addColorStop(0.65, 'rgba(186, 220, 245, 0.44)')
+  grad.addColorStop(1, 'rgba(186, 220, 245, 0)')
+  sctx.fillStyle = grad
+  sctx.beginPath()
+  sctx.ellipse(c, c, r * 0.85, r * 1.15, 0, 0, Math.PI * 2)
+  sctx.fill()
+  return offscreen
+}
+
+function createFireflySprite(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  const offscreen = document.createElement('canvas')
+  offscreen.width = FIREFLY_SPRITE_DIM
+  offscreen.height = FIREFLY_SPRITE_DIM
+  const sctx = offscreen.getContext('2d')
+  if (!sctx) return null
+
+  const c = FIREFLY_SPRITE_DIM / 2
+  const r = FIREFLY_SPRITE_R
+  const grad = sctx.createRadialGradient(c, c, 1.5, c, c, r)
+  grad.addColorStop(0, 'rgba(255, 236, 168, 0.85)')
+  grad.addColorStop(0.4, 'rgba(244, 206, 112, 0.32)')
+  grad.addColorStop(1, 'rgba(244, 206, 112, 0)')
+  sctx.fillStyle = grad
+  sctx.beginPath()
+  sctx.arc(c, c, r, 0, Math.PI * 2)
+  sctx.fill()
+  return offscreen
+}
+
+function initAtmosphereSprites() {
+  if (!glassDropSprite) glassDropSprite = createGlassDropSprite()
+  if (!fireflySprite) fireflySprite = createFireflySprite()
+}
 
 function initParticles(w: number, h: number) {
   rainDrops = Array.from({ length: 110 }, () => ({
@@ -97,83 +152,77 @@ function needsCanvasLoop(): boolean {
   return world.isRaining || world.effectiveTime === 'night'
 }
 
-function startCanvasLoop() {
-  if (rafId !== null || !needsCanvasLoop()) return
-  const tick = (now: number) => {
-    const canvas = canvasRef.value
-    const ctx = canvas?.getContext('2d')
-    if (!ctx || !needsCanvasLoop()) {
-      if (ctx) ctx.clearRect(0, 0, cw * dpr, ch * dpr)
-      rafId = null
-      return
+function tickAtmosphereCanvas(now: number): boolean {
+  const canvas = canvasRef.value
+  const ctx = canvas?.getContext('2d')
+  if (!ctx || !needsCanvasLoop()) {
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, cw, ch)
+    }
+    return false
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, cw, ch)
+
+  const windBias = (world.wind - 2) * 0.85
+
+  // 1. Rain streaks & glass condensation drops
+  if (world.isRaining) {
+    ctx.lineCap = 'round'
+    for (const drop of rainDrops) {
+      const dx = windBias * 1.6
+      drop.x += dx
+      drop.y += drop.speed
+      if (drop.y > ch + 30) {
+        drop.y = -30
+        drop.x = Math.random() * (cw + 240) - 120
+      }
+      if (drop.x > cw + 140) drop.x = -100
+      if (drop.x < -140) drop.x = cw + 100
+
+      ctx.strokeStyle = `rgba(196, 224, 245, ${drop.alpha.toFixed(3)})`
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(drop.x, drop.y)
+      ctx.lineTo(drop.x + dx * 0.9, drop.y + drop.len)
+      ctx.stroke()
     }
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, cw, ch)
-
-    const windBias = (world.wind - 2) * 0.85
-
-    // 1. Rain streaks & glass condensation drops
-    if (world.isRaining) {
-      ctx.lineCap = 'round'
-      for (const drop of rainDrops) {
-        const dx = windBias * 1.6
-        drop.x += dx
-        drop.y += drop.speed
-        if (drop.y > ch + 30) {
-          drop.y = -30
-          drop.x = Math.random() * (cw + 240) - 120
-        }
-        if (drop.x > cw + 140) drop.x = -100
-        if (drop.x < -140) drop.x = cw + 100
-
-        ctx.strokeStyle = `rgba(196, 224, 245, ${drop.alpha.toFixed(3)})`
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.moveTo(drop.x, drop.y)
-        ctx.lineTo(drop.x + dx * 0.9, drop.y + drop.len)
-        ctx.stroke()
+    // Slow glass-pane rain droplets with specular highlight
+    for (const gd of glassDrops) {
+      gd.wobble += 0.02
+      gd.y += gd.vy + (Math.sin(gd.wobble) > 0.75 ? 0.8 : 0)
+      gd.x += Math.sin(gd.wobble * 1.7) * 0.18 + windBias * 0.04
+      if (gd.y > ch + 20) {
+        gd.y = -15
+        gd.x = Math.random() * cw
       }
+      // Subtle trail
+      ctx.strokeStyle = `rgba(220, 236, 250, ${(gd.alpha * 0.25).toFixed(3)})`
+      ctx.lineWidth = gd.r * 0.55
+      ctx.beginPath()
+      ctx.moveTo(gd.x, gd.y - gd.r * 6)
+      ctx.lineTo(gd.x, gd.y)
+      ctx.stroke()
 
-      // Slow glass-pane rain droplets with specular highlight
-      for (const gd of glassDrops) {
-        gd.wobble += 0.02
-        gd.y += gd.vy + (Math.sin(gd.wobble) > 0.75 ? 0.8 : 0)
-        gd.x += Math.sin(gd.wobble * 1.7) * 0.18 + windBias * 0.04
-        if (gd.y > ch + 20) {
-          gd.y = -15
-          gd.x = Math.random() * cw
-        }
-        // Subtle trail
-        ctx.strokeStyle = `rgba(220, 236, 250, ${(gd.alpha * 0.25).toFixed(3)})`
-        ctx.lineWidth = gd.r * 0.55
-        ctx.beginPath()
-        ctx.moveTo(gd.x, gd.y - gd.r * 6)
-        ctx.lineTo(gd.x, gd.y)
-        ctx.stroke()
-
-        // Refracted droplet bulb
-        const grad = ctx.createRadialGradient(
-          gd.x - gd.r * 0.35,
-          gd.y - gd.r * 0.35,
-          0.3,
-          gd.x,
-          gd.y,
-          gd.r,
-        )
-        grad.addColorStop(0, `rgba(255, 255, 255, ${(gd.alpha * 1.25).toFixed(3)})`)
-        grad.addColorStop(0.65, `rgba(186, 220, 245, ${(gd.alpha * 0.55).toFixed(3)})`)
-        grad.addColorStop(1, 'rgba(186, 220, 245, 0)')
-        ctx.fillStyle = grad
-        ctx.beginPath()
-        ctx.ellipse(gd.x, gd.y, gd.r * 0.85, gd.r * 1.15, 0, 0, Math.PI * 2)
-        ctx.fill()
+      // Refracted droplet bulb (pre-baked offscreen sprite)
+      if (glassDropSprite) {
+        const halfDraw = (gd.r / DROP_SPRITE_R) * (DROP_SPRITE_DIM / 2)
+        ctx.save()
+        ctx.globalAlpha = Math.min(1, gd.alpha * 1.25)
+        ctx.drawImage(glassDropSprite, gd.x - halfDraw, gd.y - halfDraw, halfDraw * 2, halfDraw * 2)
+        ctx.restore()
       }
     }
+  }
 
-    // 2. Night fireflies
-    if (world.effectiveTime === 'night') {
-      const t = now * 0.001
+  // 2. Night fireflies
+  if (world.effectiveTime === 'night') {
+    const t = now * 0.001
+    if (fireflySprite) {
+      ctx.save()
       for (const f of fireflies) {
         f.x += f.vx + windBias * 0.14 + Math.sin(t * 0.7 + f.phase) * 0.25
         f.y += f.vy + Math.cos(t * 0.6 + f.phase) * 0.22
@@ -193,30 +242,32 @@ function startCanvasLoop() {
         if (f.y > ch + 20) f.y = -20
 
         const pulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.1 + f.phase))
-        const glow = ctx.createRadialGradient(f.x, f.y, 0.5, f.x, f.y, f.r * 5.5)
-        glow.addColorStop(0, `rgba(255, 236, 168, ${(0.85 * pulse).toFixed(3)})`)
-        glow.addColorStop(0.4, `rgba(244, 206, 112, ${(0.32 * pulse).toFixed(3)})`)
-        glow.addColorStop(1, 'rgba(244, 206, 112, 0)')
-        ctx.fillStyle = glow
-        ctx.beginPath()
-        ctx.arc(f.x, f.y, f.r * 5.5, 0, Math.PI * 2)
-        ctx.fill()
+        const radius = f.r * 5.5
+        const halfDraw = (radius / FIREFLY_SPRITE_R) * (FIREFLY_SPRITE_DIM / 2)
+        ctx.globalAlpha = pulse
+        ctx.drawImage(fireflySprite, f.x - halfDraw, f.y - halfDraw, halfDraw * 2, halfDraw * 2)
       }
+      ctx.restore()
     }
-
-    rafId = requestAnimationFrame(tick)
   }
-  rafId = requestAnimationFrame(tick)
+
+  return true
+}
+
+function startCanvasLoop() {
+  if (!needsCanvasLoop()) return
+  initAtmosphereSprites()
+  canvasTask?.start()
 }
 
 function stopCanvasLoop() {
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId)
-    rafId = null
-  }
+  canvasTask?.pause()
   const canvas = canvasRef.value
   const ctx = canvas?.getContext('2d')
-  if (ctx) ctx.clearRect(0, 0, cw * dpr, ch * dpr)
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, cw, ch)
+  }
 }
 
 // ---- Zero-Gravity Float Engine (gravity 0) ----
@@ -233,7 +284,47 @@ interface FloatingBody {
 }
 
 let floatingBodies: FloatingBody[] = []
-let gravityRaf: number | null = null
+let gravityTask: AnimationTaskHandle | null = null
+
+function stepZeroGravity(): boolean {
+  if (!world.isZeroGravity || floatingBodies.length === 0) {
+    stopZeroGravity()
+    return false
+  }
+
+  // Pass 1: Batch all DOM layout reads before any style writes
+  const rects = floatingBodies.map((b) => b.el.getBoundingClientRect())
+
+  // Pass 2: Physics update and DOM transform writes
+  for (let i = 0; i < floatingBodies.length; i++) {
+    const b = floatingBodies[i]!
+    const rect = rects[i]!
+    b.x += b.vx + (world.wind - 2) * 0.04
+    b.y += b.vy
+    b.rot += b.vrot
+
+    // Soft bounding tether so elements stay reachable inside the room
+    if (b.x > 75 || b.x < -75) b.vx *= -0.92
+    if (b.y > 55 || b.y < -65) b.vy *= -0.92
+    if (b.rot > 10 || b.rot < -10) b.vrot *= -0.9
+
+    // Pointer repulsion nudge
+    const cx = rect.left + rect.width / 2
+    const cy = rect.top + rect.height / 2
+    const dx = cx - pointerPos.value.x
+    const dy = cy - pointerPos.value.y
+    const dist = Math.hypot(dx, dy)
+    if (dist > 1 && dist < 160) {
+      b.vx += (dx / dist) * 0.08
+      b.vy += (dy / dist) * 0.08
+    }
+
+    b.vx *= 0.996
+    b.vy *= 0.996
+    b.el.style.transform = `${b.origTransform} translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0) rotate(${b.rot.toFixed(2)}deg)`
+  }
+  return true
+}
 
 function startZeroGravity() {
   if (typeof document === 'undefined' || isReducedMotion.value) return
@@ -263,47 +354,13 @@ function startZeroGravity() {
     b.el.style.transition = 'none'
   }
 
-  const step = () => {
-    if (!world.isZeroGravity) {
-      stopZeroGravity()
-      return
-    }
-    for (const b of floatingBodies) {
-      b.x += b.vx + (world.wind - 2) * 0.04
-      b.y += b.vy
-      b.rot += b.vrot
-
-      // Soft bounding tether so elements stay reachable inside the room
-      if (b.x > 75 || b.x < -75) b.vx *= -0.92
-      if (b.y > 55 || b.y < -65) b.vy *= -0.92
-      if (b.rot > 10 || b.rot < -10) b.vrot *= -0.9
-
-      // Pointer repulsion nudge
-      const rect = b.el.getBoundingClientRect()
-      const cx = rect.left + rect.width / 2
-      const cy = rect.top + rect.height / 2
-      const dx = cx - pointerPos.value.x
-      const dy = cy - pointerPos.value.y
-      const dist = Math.hypot(dx, dy)
-      if (dist > 1 && dist < 160) {
-        b.vx += (dx / dist) * 0.08
-        b.vy += (dy / dist) * 0.08
-      }
-
-      b.vx *= 0.996
-      b.vy *= 0.996
-      b.el.style.transform = `${b.origTransform} translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0) rotate(${b.rot.toFixed(2)}deg)`
-    }
-    gravityRaf = requestAnimationFrame(step)
+  if (floatingBodies.length > 0) {
+    gravityTask?.start()
   }
-  gravityRaf = requestAnimationFrame(step)
 }
 
 function stopZeroGravity() {
-  if (gravityRaf !== null) {
-    cancelAnimationFrame(gravityRaf)
-    gravityRaf = null
-  }
+  gravityTask?.pause()
   for (const b of floatingBodies) {
     b.el.style.transition = 'transform 600ms cubic-bezier(0.16, 1, 0.3, 1)'
     b.el.style.transform = b.origTransform
@@ -316,7 +373,7 @@ function stopZeroGravity() {
 
 // ---- Dynamic Browser Tab Title & SVG Favicon ----
 let faviconEl: HTMLLinkElement | null = null
-let isPageHidden = ref(false)
+const isPageHidden = ref(false)
 
 function updateBrowserPresence() {
   if (typeof document === 'undefined' || isScreenshotMode.value) return
@@ -418,25 +475,31 @@ let cleanupEvents: (() => void) | null = null
 onMounted(() => {
   world.syncDocumentDataset()
   resizeCanvas()
+  initAtmosphereSprites()
+  isPageHidden.value = animationScheduler.isHidden()
   updateBrowserPresence()
+
+  canvasTask = animationScheduler.register(tickAtmosphereCanvas, { immediate: false })
+  gravityTask = animationScheduler.register(stepZeroGravity, { immediate: false })
+
   if (needsCanvasLoop()) startCanvasLoop()
+  if (world.isZeroGravity) startZeroGravity()
 
   const onResize = () => resizeCanvas()
   const onPointerMove = (e: PointerEvent) => {
     pointerPos.value = { x: e.clientX, y: e.clientY }
   }
-  const onVisibility = () => {
-    isPageHidden.value = document.hidden
-  }
+  const stopVisibility = animationScheduler.onVisibilityChange((hidden) => {
+    isPageHidden.value = hidden
+  })
 
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('pointermove', onPointerMove, { passive: true })
-  document.addEventListener('visibilitychange', onVisibility)
 
   cleanupEvents = () => {
     window.removeEventListener('resize', onResize)
     window.removeEventListener('pointermove', onPointerMove)
-    document.removeEventListener('visibilitychange', onVisibility)
+    stopVisibility()
   }
 })
 
@@ -444,6 +507,12 @@ onBeforeUnmount(() => {
   cleanupEvents?.()
   stopCanvasLoop()
   stopZeroGravity()
+  canvasTask?.dispose()
+  canvasTask = null
+  gravityTask?.dispose()
+  gravityTask = null
+  glassDropSprite = null
+  fireflySprite = null
 })
 </script>
 
